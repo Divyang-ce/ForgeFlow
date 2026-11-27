@@ -1,0 +1,533 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+@import "tailwindcss";
+
+/* ============================================================
+   ForgeFlow Design System
+   Industrial Manufacturing ERP
+   ============================================================ */
+
+:root {
+  /* ==========================================================
+     Brand
+     ========================================================== */
+
+  --ff-primary: #f5763c;
+  --ff-primary-dark: #a64c23;
+  --ff-primary-light: #fff0e7;
+
+  --ff-dark: #182126;
+  --ff-dark-secondary: #1d2a32;
+  --ff-dark-soft: #42515a;
+
+  /* ==========================================================
+     Backgrounds
+     ========================================================== */
+
+  --ff-background: #f5f7f8;
+  --ff-surface: #ffffff;
+  --ff-surface-hover: #fafbfc;
+  --ff-sidebar: #182126;
+
+  /* ==========================================================
+     Text
+     ========================================================== */
+
+  --ff-text: #121c22;
+  --ff-text-secondary: #42515a;
+  --ff-text-muted: #617078;
+  --ff-text-light: #aab8bf;
+
+  /* ==========================================================
+     Borders
+     ========================================================== */
+
+  --ff-border: #d7dddf;
+  --ff-border-light: #e9edef;
+
+  /* ==========================================================
+     Status
+     ========================================================== */
+
+  --ff-success: #337a63;
+  --ff-success-bg: #eaf4ef;
+
+  --ff-warning: #f5763c;
+  --ff-warning-bg: #fff0e7;
+
+  --ff-danger: #a64c23;
+  --ff-danger-bg: #f9ebe5;
+
+  --ff-info: #617078;
+  --ff-info-bg: #eef2f4;
+
+  /* ==========================================================
+     Shadows
+     ========================================================== */
+
+  --ff-shadow-sm: 0 1px 2px rgba(24, 33, 38, 0.05);
+  --ff-shadow-md: 0 4px 12px rgba(24, 33, 38, 0.07);
+  --ff-shadow-lg: 0 10px 30px rgba(24, 33, 38, 0.09);
+
+  /* ==========================================================
+     Radius
+     ========================================================== */
+
+  --ff-radius-sm: 6px;
+  --ff-radius-md: 8px;
+  --ff-radius-lg: 10px;
+}
+
+/* ============================================================
+   Global Reset
+   ============================================================ */
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--ff-background);
+  color: var(--ff-text);
+
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+
+  font-size: 14px;
+  line-height: 1.5;
+
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ============================================================
+   Typography
+   ============================================================ */
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 0;
+  color: var(--ff-text);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+h1 {
+  font-size: 28px;
+}
+
+h2 {
+  font-size: 22px;
+}
+
+h3 {
+  font-size: 18px;
+}
+
+h4 {
+  font-size: 16px;
+}
+
+p {
+  margin: 0;
+}
+
+/* ============================================================
+   Form Elements
+   ============================================================ */
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+input,
+textarea,
+select {
+  outline: none;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--ff-text-light);
+}
+
+button {
+  border: 0;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* ============================================================
+   Links
+   ============================================================ */
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* ============================================================
+   Selection
+   ============================================================ */
+
+::selection {
+  background: rgba(245, 118, 60, 0.2);
+  color: var(--ff-dark);
+}
+
+/* ============================================================
+   Scrollbar
+   ============================================================ */
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #aab8bf;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #617078;
+}
+
+/* ============================================================
+   Cards
+   ============================================================ */
+
+.ff-card {
+  background: var(--ff-surface);
+  border: 1px solid var(--ff-border);
+  border-radius: var(--ff-radius-lg);
+  box-shadow: var(--ff-shadow-sm);
+}
+
+.ff-card-hover {
+  transition:
+    box-shadow 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.ff-card-hover:hover {
+  border-color: #c7d0d4;
+  box-shadow: var(--ff-shadow-md);
+}
+
+/* ============================================================
+   Transition
+   ============================================================ */
+
+.ff-transition {
+  transition: all 0.2s ease;
+}
+
+/* ============================================================
+   Focus Accessibility
+   ============================================================ */
+
+:focus-visible {
+  outline: 2px solid var(--ff-primary);
+  outline-offset: 2px;
+}
+
+/* ============================================================
+   Page Container
+   ============================================================ */
+
+.ff-page {
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+/* ============================================================
+   Status Helpers
+   ============================================================ */
+
+.ff-status-success {
+  color: var(--ff-success);
+  background: var(--ff-success-bg);
+}
+
+.ff-status-warning {
+  color: var(--ff-warning);
+  background: var(--ff-warning-bg);
+}
+
+.ff-status-danger {
+  color: var(--ff-danger);
+  background: var(--ff-danger-bg);
+}
+
+.ff-status-info {
+  color: var(--ff-info);
+  background: var(--ff-info-bg);
+}
+
+/* ============================================================
+   Button Helpers
+   ============================================================ */
+
+.ff-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  background: var(--ff-primary);
+  color: #ffffff;
+
+  border-radius: var(--ff-radius-md);
+  padding: 9px 14px;
+
+  font-size: 13px;
+  font-weight: 600;
+
+  transition:
+    background 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+}
+
+.ff-btn-primary:hover {
+  background: var(--ff-primary-dark);
+  box-shadow: var(--ff-shadow-sm);
+}
+
+.ff-btn-primary:active {
+  transform: translateY(1px);
+}
+
+.ff-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  background: #ffffff;
+  color: var(--ff-text-secondary);
+
+  border: 1px solid var(--ff-border);
+  border-radius: var(--ff-radius-md);
+
+  padding: 9px 14px;
+
+  font-size: 13px;
+  font-weight: 600;
+
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.ff-btn-secondary:hover {
+  background: var(--ff-surface-hover);
+  border-color: #c7d0d4;
+}
+
+/* ============================================================
+   Badge Helpers
+   ============================================================ */
+
+.ff-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+
+  width: fit-content;
+
+  border-radius: 999px;
+  padding: 4px 9px;
+
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.ff-badge-success {
+  color: var(--ff-success);
+  background: var(--ff-success-bg);
+}
+
+.ff-badge-warning {
+  color: var(--ff-warning);
+  background: var(--ff-warning-bg);
+}
+
+.ff-badge-danger {
+  color: var(--ff-danger);
+  background: var(--ff-danger-bg);
+}
+
+.ff-badge-info {
+  color: var(--ff-info);
+  background: var(--ff-info-bg);
+}
+
+/* ============================================================
+   Table Helpers
+   ============================================================ */
+
+.ff-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ff-table th {
+  padding: 11px 14px;
+
+  background: #f4f6f7;
+  color: var(--ff-text-muted);
+
+  border-bottom: 1px solid var(--ff-border);
+
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ff-table td {
+  padding: 13px 14px;
+
+  color: var(--ff-text-secondary);
+
+  border-bottom: 1px solid var(--ff-border-light);
+
+  font-size: 13px;
+}
+
+.ff-table tbody tr {
+  transition: background 0.15s ease;
+}
+
+.ff-table tbody tr:hover {
+  background: #fafbfb;
+}
+
+/* ============================================================
+   Input Helper
+   ============================================================ */
+
+.ff-input {
+  width: 100%;
+
+  background: #ffffff;
+  color: var(--ff-text);
+
+  border: 1px solid var(--ff-border);
+  border-radius: var(--ff-radius-md);
+
+  padding: 9px 11px;
+
+  font-size: 13px;
+
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+/* Rejection Search & Filter UI */
+.ff-input.pl-10 {
+  padding-left: 2.5rem;
+}
+
+.ff-input.h-11 {
+  height: 44px;
+}
+
+.ff-input.h-10 {
+  height: 40px;
+}
+
+#rejection-stage-filter,
+#rejection-action-filter {
+  width: 100%;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.ff-input:hover {
+  border-color: #c7d0d4;
+}
+
+.ff-input:focus {
+  border-color: var(--ff-primary);
+  box-shadow: 0 0 0 3px rgba(245, 118, 60, 0.12);
+}
+
+/* Fix spacing between icons and input/select text across all pages */
+.relative > svg ~ input.ff-input,
+.relative > svg ~ select.ff-input,
+.relative:has(> svg) input.ff-input,
+.relative:has(> svg) select.ff-input,
+.ff-input.pl-9,
+.ff-input.pl-10,
+input.ff-input[class*="pl-"] {
+  padding-left: 38px !important;
+}
+
+.ff-input.pl-10 {
+  padding-left: 42px !important;
+}
+
+/* Ensure absolute icons inside inputs do not block clicks and stay properly positioned */
+.relative > svg.absolute,
+.relative > svg[class*="absolute"] {
+  pointer-events: none !important;
+  z-index: 2 !important;
+}
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+
+@media (max-width: 768px) {
+  body {
+    font-size: 13px;
+  }
+
+  h1 {
+    font-size: 24px;
+  }
+
+  h2 {
+    font-size: 20px;
+  }
+
+  h3 {
+    font-size: 17px;
+  }
+
+  .ff-page {
+    padding: 16px;
+  }
+}

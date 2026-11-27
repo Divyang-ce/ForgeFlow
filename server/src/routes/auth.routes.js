@@ -1,0 +1,71 @@
+const express = require("express");
+
+const {
+    register,
+    login,
+    getProfile,
+    updateProfile,
+    changePassword,
+    getAdminDashboard
+} = require("../controllers/auth.controller");
+
+const {
+    authenticate
+} = require("../middleware/auth.middleware");
+
+const {
+    authorizeRoles
+} = require("../middleware/role.middleware");
+
+const router = express.Router();
+
+
+// ==========================================
+// PUBLIC ROUTES
+// ==========================================
+
+// Register new user
+// Public registration always creates OPERATOR
+router.post("/register", register);
+
+// Login
+router.post("/login", login);
+
+
+// ==========================================
+// PROTECTED ROUTES
+// ==========================================
+
+// Get logged-in user's profile
+router.get(
+    "/profile",
+    authenticate,
+    getProfile
+);
+
+
+// Update logged-in user's profile (name, email, phone)
+router.put(
+    "/profile",
+    authenticate,
+    updateProfile
+);
+
+// Change logged-in user's password
+router.put(
+    "/change-password",
+    authenticate,
+    changePassword
+);
+
+
+// Admin dashboard
+router.get(
+    "/admin-dashboard",
+    authenticate,
+    authorizeRoles("ADMIN"),
+    getAdminDashboard
+);
+
+
+module.exports = router;
