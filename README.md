@@ -1,7 +1,7 @@
-# 🏭 ForgeTrack (ForgeFlow)
+# 🏭 ForgeFlow
 ### Forging Manufacturing & Batch Traceability Management System
 
-ForgeTrack is an enterprise-grade web-based manufacturing execution and batch traceability system designed specifically for forging and heavy engineering manufacturing plants. It centralizes real-time shop floor operations, material heat genealogy, quality inspection gates, and customer dispatch tracking into a single unified platform.
+ForgeFlow is an enterprise-grade web-based manufacturing execution and batch traceability system designed specifically for forging and heavy engineering manufacturing plants. It centralizes real-time shop floor operations, material heat genealogy, quality inspection gates, and customer dispatch tracking into a single unified platform.
 
 ---
 
@@ -105,8 +105,8 @@ ForgeFlow/
 
 #### Clone the Repository
 ```bash
-git clone https://github.com/<your-username>/ForgeTrack.git
-cd ForgeTrack
+git clone https://github.com/<your-username>/ForgeFlow.git
+cd ForgeFlow
 ```
 
 #### Setup Backend (`server`)
@@ -181,3 +181,5 @@ npm test
 
 ## 📜 License
 This project is open-source and available under the [MIT License](LICENSE).
+
+
