@@ -931,7 +931,7 @@ function Products() {
                         {/* Every icon has its own fixed slot, so View sits under View,
                             Edit under Edit, Delete under Delete in every row
                             (empty slot when an action is not available). */}
-                        <div className="flex items-center justify-center gap-1">
+                        <div className="flex items-center justify-center translate-x-9 gap-1">
                           <span className="flex h-8 w-8 items-center justify-center">
                             <button
                               type="button"
@@ -1020,10 +1020,7 @@ function Products() {
               <span>
                 Showing {filteredProducts.length} of {products.length} products
               </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                Live sync with Product Master database
-              </span>
+              
             </div>
           </section>
         </>

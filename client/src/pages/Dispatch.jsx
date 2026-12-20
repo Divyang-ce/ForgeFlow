@@ -1552,7 +1552,7 @@ function Dispatch() {
 
                         <td>
                           {/* Fixed slots: View and Delete line up in every row */}
-                          <div className="flex items-center justify-center gap-1">
+                          <div className="flex items-center justify-center translate-x-5 gap-1">
                             <span className="flex h-8 w-8 items-center justify-center">
                               <button
                                 type="button"
@@ -1655,7 +1655,7 @@ function Dispatch() {
                 dispatches
               </span>
 
-              <span>Dispatch Management · Live backend data</span>
+             
             </div>
           </section>
         </>

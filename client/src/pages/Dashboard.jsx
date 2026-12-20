@@ -532,10 +532,7 @@ function Dashboard() {
 
           <div className="flex flex-col justify-between gap-2 border-t border-[var(--ff-border-light)] px-5 py-3 text-xs text-[var(--ff-text-muted)] sm:flex-row sm:items-center">
             <span>Showing the {recentBatches.length} most recent batches</span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              Live sync with MongoDB & Inventory Engine
-            </span>
+            
           </div>
         </div>
 

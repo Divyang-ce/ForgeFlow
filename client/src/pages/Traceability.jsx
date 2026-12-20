@@ -606,10 +606,7 @@ function Traceability() {
               <span>
                 Showing {filteredRecords.length} of {consolidatedRecords.length} material heat lots
               </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                Live sync with MongoDB & Traceability Engine
-              </span>
+              
             </div>
           </section>
         </div>

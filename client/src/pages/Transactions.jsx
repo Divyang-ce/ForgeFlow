@@ -640,10 +640,7 @@ function Transactions() {
           <span>
             Showing {filteredTransactions.length} of {transactions.length} transactions
           </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            Live sync with MongoDB & Inventory Engine
-          </span>
+          
         </div>
       </section>
 

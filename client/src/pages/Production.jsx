@@ -908,7 +908,7 @@ function Production() {
                           {/* Every icon has its own fixed slot, so QR sits under QR,
                               View under View, Update under Update, Cancel under Cancel
                               in every row (empty slot when an action is not available). */}
-                          <div className="flex items-center justify-center gap-1">
+                          <div className="flex items-center justify-center translate-x-9 gap-1">
                             <span className="flex h-8 w-8 items-center justify-center">
                               <button
                                 type="button"
@@ -1025,10 +1025,7 @@ function Production() {
                 Showing {filteredBatches.length} of {batches.length} production
                 batches
               </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                Live sync with MongoDB & Inventory Engine
-              </span>
+              
             </div>
           </section>
         </>

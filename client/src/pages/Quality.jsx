@@ -537,7 +537,7 @@ function Quality() {
 
                         <td>
                           {/* Fixed slots: View, Edit and Delete icons line up in every row */}
-                          <div className="flex items-center justify-center gap-1">
+                          <div className="flex items-center justify-center translate-x-9 gap-1">
                             <span className="flex h-8 w-8 items-center justify-center">
                               <button
                                 type="button"
@@ -631,7 +631,7 @@ function Quality() {
                 Showing {filteredInspections.length} of {inspections.length}{' '}
                 inspections
               </span>
-              <span>Quality Records · Live database data</span>
+              
             </div>
           </section>
         </>

@@ -20,6 +20,7 @@ const notificationRoutes = require('./routes/notification.routes');
 const traceabilityRoutes = require('./routes/traceability.routes');
 const dashboardRoutes = require('./routes/dashboard.routes');
 const reportRoutes = require('./routes/report.routes');
+const settingsRoutes = require('./routes/settings.routes');
 
 const { notFoundHandler, errorHandler } = require('./middleware/error.middleware');
 
@@ -96,6 +97,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/traceability', traceabilityRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/settings', settingsRoutes);
 
 // 404 Handler
 app.use(notFoundHandler);

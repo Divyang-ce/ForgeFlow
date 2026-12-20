@@ -7,6 +7,7 @@ process.env.JWT_EXPIRES_IN = '1h';
 process.env.NODE_ENV = 'test';
 
 const app = require('../src/app');
+const CompanySettings = require('../src/models/companySettings.model');
 const {
   User,
   Supplier,
@@ -118,6 +119,15 @@ async function runApiTests() {
 
   InventoryTransaction.find = () => createMockQuery([{ type: 'RECEIVE', quantity: 5000 }]);
   InventoryTransaction.countDocuments = async () => 1;
+
+  let mockCompanyDoc = { companyName: 'ForgeFlow Manufacturing', city: 'Rajkot', state: 'Gujarat' };
+  CompanySettings.findOne = () => ({
+    lean: () => Promise.resolve(mockCompanyDoc),
+  });
+  CompanySettings.findOneAndUpdate = async (_filter, update) => {
+    mockCompanyDoc = { ...mockCompanyDoc, ...update.$set, updatedAt: new Date() };
+    return mockCompanyDoc;
+  };
 
   ProductionBatch.find = () => createMockQuery([{ batchNumber: 'BATCH-001', heatNumber: 'HN-2026-001', product: { name: 'Forged Shaft' } }]);
   ProductionBatch.countDocuments = async () => 1;
@@ -362,6 +372,105 @@ async function runApiTests() {
       });
       assert.strictEqual(res.status, 200);
       assert.strictEqual(res.body.success, true);
+    });
+
+    // 15. Company Settings Admin-Only RBAC
+    console.log('\n📦 15. Company Settings & Admin-Only RBAC');
+    await asyncTest('GET /api/settings/company is allowed for OPERATOR (200 OK)', async () => {
+      const res = await makeRequest(server, {
+        hostname: 'localhost',
+        port,
+        path: '/api/settings/company',
+        method: 'GET',
+        headers: { Authorization: `Bearer ${operatorToken}` },
+      });
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(res.body.success, true);
+      assert.strictEqual(res.body.data.company.companyName, 'ForgeFlow Manufacturing');
+    });
+
+    await asyncTest('PUT /api/settings/company is blocked for OPERATOR (403 Forbidden)', async () => {
+      const res = await makeRequest(
+        server,
+        {
+          hostname: 'localhost',
+          port,
+          path: '/api/settings/company',
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${operatorToken}`,
+          },
+        },
+        { companyName: 'Hacked Corp' }
+      );
+      assert.strictEqual(res.status, 403);
+      assert.strictEqual(res.body.success, false);
+    });
+
+    await asyncTest('PUT /api/settings/company is blocked for PRODUCTION_MANAGER (403 Forbidden)', async () => {
+      const res = await makeRequest(
+        server,
+        {
+          hostname: 'localhost',
+          port,
+          path: '/api/settings/company',
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${prodToken}`,
+          },
+        },
+        { companyName: 'Unauthorized Corp' }
+      );
+      assert.strictEqual(res.status, 403);
+      assert.strictEqual(res.body.success, false);
+    });
+
+    await asyncTest('POST /api/settings/company/reset is blocked for STORE_MANAGER (403 Forbidden)', async () => {
+      const res = await makeRequest(server, {
+        hostname: 'localhost',
+        port,
+        path: '/api/settings/company/reset',
+        method: 'POST',
+        headers: { Authorization: `Bearer ${storeToken}` },
+      });
+      assert.strictEqual(res.status, 403);
+      assert.strictEqual(res.body.success, false);
+    });
+
+    await asyncTest('PUT /api/settings/company is permitted for ADMIN (200 OK)', async () => {
+      const res = await makeRequest(
+        server,
+        {
+          hostname: 'localhost',
+          port,
+          path: '/api/settings/company',
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+        },
+        { companyName: 'ForgeTrack Industries', city: 'Ahmedabad', state: 'Gujarat', gst: '24abcde1234f1z5' }
+      );
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(res.body.success, true);
+      assert.strictEqual(res.body.data.company.companyName, 'ForgeTrack Industries');
+      assert.strictEqual(res.body.data.company.gst, '24ABCDE1234F1Z5');
+    });
+
+    await asyncTest('POST /api/settings/company/reset is permitted for ADMIN (200 OK)', async () => {
+      const res = await makeRequest(server, {
+        hostname: 'localhost',
+        port,
+        path: '/api/settings/company/reset',
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(res.body.success, true);
+      assert.strictEqual(res.body.data.company.companyName, 'ForgeFlow Manufacturing');
     });
 
   } finally {

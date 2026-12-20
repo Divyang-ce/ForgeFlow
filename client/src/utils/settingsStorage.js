@@ -1,5 +1,5 @@
-// Browser-side settings (company details + notification preferences).
-// Profile and password are NOT stored here: they are saved to the server.
+// Browser-side settings cache for company details (synced with server; admin-only writes)
+// and notification preferences. Profile and password are saved directly to the server.
 
 export const SETTINGS_CHANGED_EVENT = 'forgeflow:settings-changed';
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Settings as SettingsIcon,
   Building2,
@@ -18,11 +18,9 @@ import PageHeader from '../components/layout/PageHeader';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import {
-  defaultCompany,
   defaultNotificationPrefs,
   loadCompanySettings,
   saveCompanySettings,
-  clearCompanySettings,
   loadNotificationPrefs,
   saveNotificationPrefs,
   clearNotificationPrefs,
@@ -46,10 +44,12 @@ const profileFromUser = (user) => ({
 
 function Settings() {
   const { user, updateUser } = useAuth();
+  const isAdmin = user?.role?.toUpperCase() === 'ADMIN';
 
   const [activeTab, setActiveTab] = useState('company');
-  // Company details and notification switches are read back from this browser
+  // Company details are loaded from the server (cached locally for fast initial render)
   const [company, setCompany] = useState(loadCompanySettings);
+  const [companyLoading, setCompanyLoading] = useState(true);
   const [profile, setProfile] = useState(() => profileFromUser(user));
   const [notifications, setNotifications] = useState(loadNotificationPrefs);
   const [security, setSecurity] = useState({
@@ -63,6 +63,34 @@ function Settings() {
   const [savedMessage, setSavedMessage] = useState('');
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    let active = true;
+
+    const fetchCompanySettings = async () => {
+      try {
+        const response = await api.get('/settings/company');
+        const serverCompany = response.data?.data?.company;
+
+        if (active && serverCompany) {
+          setCompany(serverCompany);
+          saveCompanySettings(serverCompany);
+        }
+      } catch {
+        // Keep cached values if the server request fails temporarily.
+      } finally {
+        if (active) {
+          setCompanyLoading(false);
+        }
+      }
+    };
+
+    fetchCompanySettings();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const tabs = [
     { id: 'company', label: 'Company Information', icon: Building2 },
     { id: 'profile', label: 'User Profile', icon: UserRound },
@@ -71,6 +99,7 @@ function Settings() {
   ];
 
   const updateCompany = (field, value) => {
+    if (!isAdmin) return;
     setCompany((previous) => ({ ...previous, [field]: value }));
   };
 
@@ -92,17 +121,43 @@ function Settings() {
     setError('');
 
     if (activeTab === 'company') {
+      if (!isAdmin) {
+        setError('Only administrators can update company details.');
+        return;
+      }
+
       if (!company.companyName.trim()) {
         setError('Company name is required.');
         return;
       }
 
-      if (!saveCompanySettings(company)) {
-        setError('Could not save in this browser (storage is blocked or full).');
-        return;
+      setSaving(true);
+
+      try {
+        const response = await api.put('/settings/company', {
+          companyName: company.companyName.trim(),
+          legalName: company.legalName,
+          email: company.email,
+          phone: company.phone,
+          gst: company.gst,
+          city: company.city,
+          state: company.state,
+          address: company.address,
+        });
+
+        const updatedCompany = response.data.data.company;
+        setCompany(updatedCompany);
+        saveCompanySettings(updatedCompany);
+        showSavedMessage('Company information updated successfully.');
+      } catch (err) {
+        setError(
+          err.response?.data?.message ||
+            'Could not update company information. Please try again.',
+        );
+      } finally {
+        setSaving(false);
       }
 
-      showSavedMessage('Company information saved in this browser.');
       return;
     }
 
@@ -202,7 +257,12 @@ function Settings() {
     }
   };
 
-  const handleReset = () => {
+  const handleReset = async () => {
+    if (activeTab === 'company' && !isAdmin) {
+      setError('Only administrators can reset company details.');
+      return;
+    }
+
     const confirmed = window.confirm(
       activeTab === 'profile'
         ? 'Discard your unsaved changes?'
@@ -214,8 +274,25 @@ function Settings() {
     let message = 'Section reset to default values.';
 
     if (activeTab === 'company') {
-      setCompany({ ...defaultCompany });
-      clearCompanySettings();
+      setSaving(true);
+      setError('');
+
+      try {
+        const response = await api.post('/settings/company/reset');
+        const resetCompany = response.data.data.company;
+        setCompany(resetCompany);
+        saveCompanySettings(resetCompany);
+        showSavedMessage('Company information reset to default values.');
+      } catch (err) {
+        setError(
+          err.response?.data?.message ||
+            'Could not reset company information. Please try again.',
+        );
+      } finally {
+        setSaving(false);
+      }
+
+      return;
     } else if (activeTab === 'profile') {
       setProfile(profileFromUser(user));
       message = 'Profile fields reverted to your saved account details.';
@@ -236,6 +313,11 @@ function Settings() {
 
   const inputClass =
     'mt-1.5 w-full rounded-lg border border-[var(--ff-border)] bg-white px-3 py-2.5 text-sm text-[var(--ff-text)] outline-none transition placeholder:text-[var(--ff-text-muted)] focus:border-[var(--ff-primary)] focus:ring-2 focus:ring-orange-100';
+
+  const companyReadOnly = !isAdmin || companyLoading;
+  const companyInputClass = companyReadOnly
+    ? `${inputClass} cursor-not-allowed bg-[var(--ff-info-bg)] text-[var(--ff-text-secondary)]`
+    : inputClass;
 
   return (
     <div className="ff-page">
@@ -281,10 +363,37 @@ function Settings() {
               <SectionHeader
                 icon={<Building2 size={20} />}
                 title="Company Information"
-                description="Configure the basic details of your manufacturing business."
+                description={
+                  isAdmin
+                    ? 'Configure the basic details of your manufacturing business.'
+                    : 'View your manufacturing business details. Only administrators can edit them.'
+                }
+                badge={
+                  !isAdmin ? (
+                    <span className="ff-badge ff-badge-info">
+                      <LockKeyhole size={12} />
+                      Read Only
+                    </span>
+                  ) : null
+                }
               />
 
               <div className="p-5 sm:p-6">
+                {!isAdmin && (
+                  <div
+                    role="note"
+                    className="mb-5 flex items-start gap-2.5 rounded-lg border border-[var(--ff-border)] bg-[var(--ff-info-bg)] p-3.5 text-sm text-[var(--ff-text-secondary)]"
+                  >
+                    <LockKeyhole
+                      size={16}
+                      className="mt-0.5 shrink-0 text-[var(--ff-text-muted)]"
+                    />
+                    <span>
+                      Only administrators can modify company details. You have view-only access.
+                    </span>
+                  </div>
+                )}
+
                 <div className="mb-6 flex items-center gap-4 rounded-xl border border-[var(--ff-border-light)] bg-[var(--ff-surface-hover)] p-4">
                   <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-[var(--ff-dark)] text-white">
                     <Factory size={27} />
@@ -303,22 +412,26 @@ function Settings() {
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                   <FormField label="Company Name *">
                     <input
-                      className={inputClass}
+                      className={companyInputClass}
                       value={company.companyName}
                       onChange={(event) =>
                         updateCompany('companyName', event.target.value)
                       }
+                      readOnly={companyReadOnly}
+                      disabled={companyReadOnly}
                       placeholder="Enter company name"
                     />
                   </FormField>
 
                   <FormField label="Legal Business Name">
                     <input
-                      className={inputClass}
+                      className={companyInputClass}
                       value={company.legalName}
                       onChange={(event) =>
                         updateCompany('legalName', event.target.value)
                       }
+                      readOnly={companyReadOnly}
+                      disabled={companyReadOnly}
                       placeholder="Registered legal name"
                     />
                   </FormField>
@@ -326,11 +439,13 @@ function Settings() {
                   <FormField label="Business Email">
                     <input
                       type="email"
-                      className={inputClass}
+                      className={companyInputClass}
                       value={company.email}
                       onChange={(event) =>
                         updateCompany('email', event.target.value)
                       }
+                      readOnly={companyReadOnly}
+                      disabled={companyReadOnly}
                       placeholder="company@example.com"
                     />
                   </FormField>
@@ -338,56 +453,66 @@ function Settings() {
                   <FormField label="Business Phone">
                     <input
                       type="tel"
-                      className={inputClass}
+                      className={companyInputClass}
                       value={company.phone}
                       onChange={(event) =>
                         updateCompany('phone', event.target.value)
                       }
+                      readOnly={companyReadOnly}
+                      disabled={companyReadOnly}
                       placeholder="Enter phone number"
                     />
                   </FormField>
 
                   <FormField label="GST Number">
                     <input
-                      className={inputClass}
+                      className={companyInputClass}
                       value={company.gst}
                       onChange={(event) =>
                         updateCompany('gst', event.target.value.toUpperCase())
                       }
+                      readOnly={companyReadOnly}
+                      disabled={companyReadOnly}
                       placeholder="Enter GST number"
                     />
                   </FormField>
 
                   <FormField label="City">
                     <input
-                      className={inputClass}
+                      className={companyInputClass}
                       value={company.city}
                       onChange={(event) =>
                         updateCompany('city', event.target.value)
                       }
+                      readOnly={companyReadOnly}
+                      disabled={companyReadOnly}
                       placeholder="Enter city"
                     />
                   </FormField>
 
                   <FormField label="State">
                     <input
-                      className={inputClass}
+                      className={companyInputClass}
                       value={company.state}
                       onChange={(event) =>
                         updateCompany('state', event.target.value)
                       }
+                      readOnly={companyReadOnly}
+                      disabled={companyReadOnly}
                       placeholder="Enter state"
                     />
                   </FormField>
 
                   <FormField label="Address">
                     <textarea
-                      className={inputClass}
+                      className={companyInputClass}
                       rows={3}
                       value={company.address}
                       onChange={(event) =>
                         updateCompany('address', event.target.value)
                       }
+                      readOnly={companyReadOnly}
+                      disabled={companyReadOnly}
                       placeholder="Factory or office address"
                     />
                   </FormField>
@@ -643,29 +768,37 @@ function Settings() {
           )}
 
           {/* Footer actions */}
-          <div className="flex flex-col-reverse justify-between gap-3 border-t border-[var(--ff-border)] bg-[var(--ff-surface-hover)] p-5 sm:flex-row sm:items-center sm:px-6">
-            <button
-              type="button"
-              onClick={handleReset}
-              className="ff-btn-secondary"
-            >
-              <RotateCcw size={16} />
-              Reset Section
-            </button>
+          {activeTab === 'company' && !isAdmin ? (
+            <div className="flex items-center gap-2 border-t border-[var(--ff-border)] bg-[var(--ff-surface-hover)] p-5 text-sm text-[var(--ff-text-muted)] sm:px-6">
+              <LockKeyhole size={15} className="shrink-0" />
+              <span>Contact an administrator to update company details.</span>
+            </div>
+          ) : (
+            <div className="flex flex-col-reverse justify-between gap-3 border-t border-[var(--ff-border)] bg-[var(--ff-surface-hover)] p-5 sm:flex-row sm:items-center sm:px-6">
+              <button
+                type="button"
+                onClick={handleReset}
+                disabled={saving || (activeTab === 'company' && companyLoading)}
+                className="ff-btn-secondary disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RotateCcw size={16} />
+                Reset Section
+              </button>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="ff-btn-primary disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {saving ? (
-                <LoaderCircle size={16} className="animate-spin" />
-              ) : (
-                <Save size={16} />
-              )}
-              {saving ? 'Saving...' : 'Save Changes'}
-            </button>
-          </div>
+              <button
+                type="submit"
+                disabled={saving || (activeTab === 'company' && companyLoading)}
+                className="ff-btn-primary disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {saving ? (
+                  <LoaderCircle size={16} className="animate-spin" />
+                ) : (
+                  <Save size={16} />
+                )}
+                {saving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          )}
         </div>
       </form>
 
@@ -679,7 +812,7 @@ function Settings() {
             About ForgeFlow Settings
           </h3>
           <p className="mt-1 text-sm leading-6 text-[var(--ff-text-muted)]">
-            Company details and notification preferences are stored in this browser only and are not shared with other users. Profile and password changes are saved to your account.
+            Company details are stored on the server and can only be edited by administrators. Notification preferences are stored in this browser. Profile and password changes are saved to your account.
           </p>
         </div>
       </div>
@@ -687,21 +820,25 @@ function Settings() {
   );
 }
 
-function SectionHeader({ icon, title, description }) {
+function SectionHeader({ icon, title, description, badge = null }) {
   return (
-    <div className="flex items-start gap-3 border-b border-[var(--ff-border)] p-5 sm:p-6">
-      <div className="rounded-lg bg-[var(--ff-primary-light)] p-2.5 text-[var(--ff-primary-dark)]">
-        {icon}
+    <div className="flex items-start justify-between gap-3 border-b border-[var(--ff-border)] p-5 sm:p-6">
+      <div className="flex items-start gap-3">
+        <div className="rounded-lg bg-[var(--ff-primary-light)] p-2.5 text-[var(--ff-primary-dark)]">
+          {icon}
+        </div>
+
+        <div>
+          <h2 className="text-base font-semibold text-[var(--ff-text)]">
+            {title}
+          </h2>
+          <p className="mt-1 text-sm leading-6 text-[var(--ff-text-muted)]">
+            {description}
+          </p>
+        </div>
       </div>
 
-      <div>
-        <h2 className="text-base font-semibold text-[var(--ff-text)]">
-          {title}
-        </h2>
-        <p className="mt-1 text-sm leading-6 text-[var(--ff-text-muted)]">
-          {description}
-        </p>
-      </div>
+      {badge && <div className="shrink-0">{badge}</div>}
     </div>
   );
 }
