@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import MainLayout from '../layouts/MainLayout';
 
 import Login from '../pages/Login';
+import Register from '../pages/Register';
 import Dashboard from '../pages/Dashboard';
 import Production from '../pages/Production';
 import Quality from '../pages/Quality';
@@ -81,6 +82,8 @@ function AppRoutes() {
       {/* Public routes */}
       <Route element={<PublicRoute />}>
         <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/signup" element={<Navigate to="/register" replace />} />
       </Route>
 
       {/* Protected ERP routes */}

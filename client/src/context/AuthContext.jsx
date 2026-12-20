@@ -91,6 +91,32 @@ export function AuthProvider({ children }) {
     return loggedInUser;
   };
 
+  // Register a new user using the existing backend API.
+  // Public registration always creates an OPERATOR account on the server.
+  const register = async ({ name, email, password, phone }) => {
+    const response = await api.post('/auth/register', {
+      name,
+      email,
+      password,
+      ...(phone ? { phone } : {}),
+    });
+
+    const { user: registeredUser, token: authToken } =
+      response.data.data;
+
+    localStorage.setItem('forgeflow_token', authToken);
+
+    localStorage.setItem(
+      'forgeflow_user',
+      JSON.stringify(registeredUser)
+    );
+
+    setToken(authToken);
+    setUser(registeredUser);
+
+    return registeredUser;
+  };
+
   // Logout user.
   const logout = () => {
     localStorage.removeItem('forgeflow_token');
@@ -116,6 +142,7 @@ export function AuthProvider({ children }) {
     loading,
     isAuthenticated: Boolean(user && token),
     login,
+    register,
     logout,
     updateUser,
   };

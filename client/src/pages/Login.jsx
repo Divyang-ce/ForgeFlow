@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Navigate } from 'react-router-dom';
+import { Link, useNavigate, Navigate } from 'react-router-dom';
 import {
   Factory,
   Mail,
@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   AlertCircle,
   LoaderCircle,
+  UserPlus,
 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
@@ -335,6 +336,23 @@ function Login() {
             </button>
 
           </form>
+
+          {/* Divider & Sign Up link */}
+          <div className="mt-6 flex items-center gap-3">
+            <div className="h-px flex-1 bg-[#E9EDEF]" />
+            <span className="text-xs font-medium text-[#617078]">
+              New to ForgeFlow?
+            </span>
+            <div className="h-px flex-1 bg-[#E9EDEF]" />
+          </div>
+
+          <Link
+            to="/register"
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[#D7DDDF] bg-white px-4 py-3 text-sm font-semibold text-[#182126] transition hover:border-[#F5763C] hover:bg-[#FFF0E7] hover:text-[#F5763C] focus:outline-none focus:ring-4 focus:ring-[#F5763C]/10"
+          >
+            <UserPlus size={18} />
+            Create Account (Sign Up)
+          </Link>
 
           {/* Security note */}
           <div className="mt-8 flex items-start gap-3 rounded-lg border border-[#E9EDEF] bg-white p-4">

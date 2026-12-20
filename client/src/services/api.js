@@ -27,14 +27,18 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      const isLoginRequest = error.config?.url?.includes('/auth/login');
+      const requestUrl = error.config?.url || '';
+      const isAuthRequest =
+        requestUrl.includes('/auth/login') ||
+        requestUrl.includes('/auth/register');
 
-      if (!isLoginRequest) {
+      if (!isAuthRequest) {
         localStorage.removeItem('forgeflow_token');
         localStorage.removeItem('forgeflow_user');
 
-        // Redirect only if the user is currently outside the login page.
-        if (window.location.pathname !== '/login') {
+        // Redirect only if the user is currently outside the public auth pages.
+        const publicPaths = ['/login', '/register', '/signup'];
+        if (!publicPaths.includes(window.location.pathname)) {
           window.location.href = '/login';
         }
       }
