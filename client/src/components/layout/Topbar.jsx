@@ -19,12 +19,44 @@ import {
   CheckCheck,
   X,
   LoaderCircle,
+  Package,
+  Boxes,
+  Users,
+  Cog,
+  GitBranch,
+  ArrowRight,
+  LayoutDashboard,
+  ClipboardCheck,
+  ArrowLeftRight,
+  FileBarChart,
+  UserCog,
 } from 'lucide-react';
 
 import { formatDistanceToNow } from 'date-fns';
 
+import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import useNotifications from '../../hooks/useNotifications';
+
+// Quick-jump pages for instant navigation in global search
+const QUICK_PAGES = [
+  { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, keywords: 'home kpi overview' },
+  { label: 'Production Batches', path: '/production', icon: Factory, keywords: 'batch yield press operator' },
+  { label: 'Quality Inspections', path: '/quality', icon: ClipboardCheck, keywords: 'qc inspection pass fail' },
+  { label: 'Rejections', path: '/rejections', icon: TriangleAlert, keywords: 'scrap rework defect hold' },
+  { label: 'Dispatch', path: '/dispatch', icon: Truck, keywords: 'shipping delivery truck lr' },
+  { label: 'Raw Materials', path: '/inventory/materials', icon: Package, keywords: 'inventory stock heat steel' },
+  { label: 'Transactions', path: '/inventory/transactions', icon: ArrowLeftRight, keywords: 'ledger receive issue stock' },
+  { label: 'Traceability', path: '/traceability', icon: GitBranch, keywords: 'genealogy root cause heat batch' },
+  { label: 'Reports', path: '/reports', icon: FileBarChart, keywords: 'excel pdf certificate export' },
+  { label: 'Products', path: '/master/products', icon: Boxes, keywords: 'master sku forged' },
+  { label: 'Suppliers', path: '/master/suppliers', icon: Users, keywords: 'vendor mill master' },
+  { label: 'Customers', path: '/master/customers', icon: UserRound, keywords: 'client buyer gst master' },
+  { label: 'Machines', path: '/master/machines', icon: Cog, keywords: 'press hammer equipment master' },
+  { label: 'Settings', path: '/settings', icon: Settings, keywords: 'company profile password' },
+  { label: 'My Profile', path: '/settings?tab=profile', icon: UserRound, keywords: 'account email phone name' },
+  { label: 'Users', path: '/admin/users', icon: UserCog, keywords: 'admin roles access', adminOnly: true },
+];
 
 // Icon and color for each notification type
 const NOTIFICATION_STYLES = {
@@ -64,6 +96,10 @@ function timeAgo(dateValue) {
 
 function Topbar() {
   const [search, setSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [searchData, setSearchData] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
@@ -95,6 +131,7 @@ function Topbar() {
       ) {
         setProfileOpen(false);
         setNotificationsOpen(false);
+        setSearchOpen(false);
       }
     };
 
@@ -102,6 +139,7 @@ function Topbar() {
       if (event.key === 'Escape') {
         setProfileOpen(false);
         setNotificationsOpen(false);
+        setSearchOpen(false);
       }
 
       // Ctrl/Cmd + K focuses the search input.
@@ -111,6 +149,7 @@ function Topbar() {
       ) {
         event.preventDefault();
         searchRef.current?.focus();
+        setSearchOpen(true);
       }
     };
 
@@ -122,6 +161,175 @@ function Topbar() {
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
+
+  // Debounced global search against GET /api/search
+  useEffect(() => {
+    const trimmed = search.trim();
+
+    if (trimmed.length < 2) {
+      const clearTimer = window.setTimeout(() => {
+        setSearchData(null);
+        setSearchError('');
+        setSearchLoading(false);
+      }, 0);
+      return () => window.clearTimeout(clearTimer);
+    }
+
+    let cancelled = false;
+
+    const timer = window.setTimeout(async () => {
+      if (!cancelled) {
+        setSearchLoading(true);
+        setSearchError('');
+      }
+      try {
+        const response = await api.get('/search', {
+          params: { q: trimmed, limit: 4 },
+        });
+        if (!cancelled) {
+          setSearchData(response.data?.data || null);
+        }
+      } catch {
+        if (!cancelled) {
+          setSearchError('Could not search records. Please check connection.');
+          setSearchData(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setSearchLoading(false);
+        }
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [search]);
+
+  const trimmedSearch = search.trim();
+  const isAdmin = user?.role?.toUpperCase() === 'ADMIN';
+
+  const matchingPages = trimmedSearch
+    ? QUICK_PAGES.filter((page) => {
+        if (page.adminOnly && !isAdmin) return false;
+        const q = trimmedSearch.toLowerCase();
+        return (
+          page.label.toLowerCase().includes(q) ||
+          page.keywords.toLowerCase().includes(q)
+        );
+      }).slice(0, 4)
+    : [];
+
+  const searchGroups = searchData
+    ? [
+        {
+          title: 'Production Batches',
+          icon: Factory,
+          items: (searchData.batches || []).map((item) => ({
+            id: `batch-${item._id}`,
+            title: item.batchNumber,
+            subtitle: [item.product?.name, item.heatNumber ? `Heat: ${item.heatNumber}` : '']
+              .filter(Boolean)
+              .join(' · '),
+            badge: item.status?.replace(/_/g, ' '),
+            path: `/traceability?batch=${encodeURIComponent(item.batchNumber)}`,
+          })),
+        },
+        {
+          title: 'Raw Materials',
+          icon: Package,
+          items: (searchData.materials || []).map((item) => ({
+            id: `mat-${item._id}`,
+            title: `${item.materialName}${item.grade ? ` (${item.grade})` : ''}`,
+            subtitle: [
+              item.heatNumber ? `Heat: ${item.heatNumber}` : '',
+              item.availableQuantity !== undefined
+                ? `${item.availableQuantity} ${item.unit || 'KG'}`
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            badge: item.status?.replace(/_/g, ' '),
+            path: '/inventory/materials',
+          })),
+        },
+        {
+          title: 'Products',
+          icon: Boxes,
+          items: (searchData.products || []).map((item) => ({
+            id: `prod-${item._id}`,
+            title: item.name,
+            subtitle: [item.productCode, item.materialGrade].filter(Boolean).join(' · '),
+            path: '/master/products',
+          })),
+        },
+        {
+          title: 'Suppliers',
+          icon: Users,
+          items: (searchData.suppliers || []).map((item) => ({
+            id: `sup-${item._id}`,
+            title: item.name,
+            subtitle: [item.code, item.city].filter(Boolean).join(' · '),
+            path: '/master/suppliers',
+          })),
+        },
+        {
+          title: 'Customers',
+          icon: UserRound,
+          items: (searchData.customers || []).map((item) => ({
+            id: `cust-${item._id}`,
+            title: item.name,
+            subtitle: [item.contactPerson, item.gstNumber].filter(Boolean).join(' · '),
+            path: '/master/customers',
+          })),
+        },
+        {
+          title: 'Machines',
+          icon: Cog,
+          items: (searchData.machines || []).map((item) => ({
+            id: `mach-${item._id}`,
+            title: item.machineName,
+            subtitle: [item.machineCode, item.machineType].filter(Boolean).join(' · '),
+            badge: item.status?.replace(/_/g, ' '),
+            path: '/master/machines',
+          })),
+        },
+        {
+          title: 'Dispatches',
+          icon: Truck,
+          items: (searchData.dispatches || []).map((item) => ({
+            id: `disp-${item._id}`,
+            title: item.dispatchNumber,
+            subtitle: [item.customer?.name, item.batch?.batchNumber].filter(Boolean).join(' · '),
+            badge: item.status?.replace(/_/g, ' '),
+            path: '/dispatch',
+          })),
+        },
+      ].filter((group) => group.items.length > 0)
+    : [];
+
+  const totalApiMatches = searchGroups.reduce(
+    (sum, group) => sum + group.items.length,
+    0
+  );
+
+  const handleSelectSearchPath = (path) => {
+    setSearchOpen(false);
+    setSearch('');
+    navigate(path);
+  };
+
+  const handleSearchKeyDown = (event) => {
+    if (event.key === 'Enter') {
+      const firstResult =
+        searchGroups[0]?.items[0]?.path || matchingPages[0]?.path;
+      if (firstResult) {
+        event.preventDefault();
+        handleSelectSearchPath(firstResult);
+      }
+    }
+  };
 
   // Open a notification, mark it read, and navigate if a link exists.
   const handleNotificationClick = async (notification) => {
@@ -188,13 +396,153 @@ function Topbar() {
 
           <input
             ref={searchRef}
-            type="search"
+            type="text"
+            role="combobox"
+            aria-expanded={searchOpen && Boolean(trimmedSearch)}
             aria-label="Search ForgeFlow"
-            placeholder="Search anything..."
+            placeholder="Search batches, heat #, products, pages..."
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            className="h-10 w-full rounded-lg border border-[var(--ff-border)] bg-[var(--ff-background)] pl-10 pr-3 text-sm text-[var(--ff-text)] outline-none transition placeholder:text-[var(--ff-text-muted)] focus:border-[var(--ff-primary)] focus:ring-2 focus:ring-orange-100"
+            onFocus={() => setSearchOpen(true)}
+            onKeyDown={handleSearchKeyDown}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setSearchOpen(true);
+            }}
+            className="h-10 w-full rounded-lg border border-[var(--ff-border)] bg-[var(--ff-background)] pl-10 pr-9 text-sm text-[var(--ff-text)] outline-none transition placeholder:text-[var(--ff-text-muted)] focus:border-[var(--ff-primary)] focus:ring-2 focus:ring-orange-100"
           />
+
+          {search && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setSearchData(null);
+                setSearchError('');
+                searchRef.current?.focus();
+              }}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--ff-text-muted)] transition hover:bg-black/5 hover:text-[var(--ff-text)]"
+            >
+              <X size={15} />
+            </button>
+          )}
+
+          {/* Global Search Results Dropdown */}
+          {searchOpen && trimmedSearch && (
+            <div
+              role="listbox"
+              aria-label="Search results"
+              className="absolute left-0 right-0 top-12 z-50 max-h-[70vh] overflow-y-auto rounded-xl border border-[var(--ff-border)] bg-white shadow-xl"
+            >
+              {/* Quick Page Navigation */}
+              {matchingPages.length > 0 && (
+                <div className="border-b border-[var(--ff-border-light)] p-2">
+                  <p className="px-2.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ff-text-muted)]">
+                    Pages
+                  </p>
+                  {matchingPages.map((page) => {
+                    const PageIcon = page.icon;
+                    return (
+                      <button
+                        key={page.path}
+                        type="button"
+                        onClick={() => handleSelectSearchPath(page.path)}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-[var(--ff-text)] transition hover:bg-[var(--ff-primary-light)] hover:text-[var(--ff-primary-dark)]"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <PageIcon size={15} className="shrink-0 opacity-75" />
+                          <span className="font-medium">{page.label}</span>
+                        </span>
+                        <ArrowRight size={14} className="shrink-0 opacity-50" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Loading */}
+              {searchLoading && (
+                <div className="flex items-center gap-2 px-4 py-4 text-xs text-[var(--ff-text-muted)]">
+                  <LoaderCircle size={14} className="animate-spin text-[var(--ff-primary)]" />
+                  Searching records...
+                </div>
+              )}
+
+              {/* Error */}
+              {!searchLoading && searchError && (
+                <div className="px-4 py-3 text-xs text-[#A64C23]">
+                  {searchError}
+                </div>
+              )}
+
+              {/* Grouped Live Records */}
+              {!searchLoading &&
+                !searchError &&
+                searchGroups.map((group) => {
+                  const GroupIcon = group.icon;
+                  return (
+                    <div
+                      key={group.title}
+                      className="border-b border-[var(--ff-border-light)] p-2 last:border-b-0"
+                    >
+                      <p className="px-2.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ff-text-muted)]">
+                        {group.title}
+                      </p>
+                      {group.items.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSelectSearchPath(item.path)}
+                          className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-[var(--ff-background)]"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <GroupIcon
+                              size={15}
+                              className="shrink-0 text-[var(--ff-text-muted)]"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium text-[var(--ff-text)]">
+                                {item.title}
+                              </p>
+                              {item.subtitle && (
+                                <p className="truncate text-xs text-[var(--ff-text-muted)]">
+                                  {item.subtitle}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          {item.badge && (
+                            <span className="shrink-0 rounded-full bg-[var(--ff-info-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ff-text-secondary)]">
+                              {item.badge}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })}
+
+              {/* Empty state */}
+              {!searchLoading &&
+                !searchError &&
+                trimmedSearch.length >= 2 &&
+                totalApiMatches === 0 &&
+                matchingPages.length === 0 && (
+                  <div className="px-4 py-5 text-center text-xs text-[var(--ff-text-muted)]">
+                    No matching records or pages for "{trimmedSearch}".
+                  </div>
+                )}
+
+              {!searchLoading &&
+                !searchError &&
+                trimmedSearch.length === 1 &&
+                matchingPages.length === 0 && (
+                  <div className="px-4 py-4 text-center text-xs text-[var(--ff-text-muted)]">
+                    Type at least 2 characters to search database records.
+                  </div>
+                )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -454,8 +802,7 @@ function Topbar() {
                 role="menuitem"
                 onClick={() => {
                   setProfileOpen(false);
-
-                  // Connect this to a profile route when one exists.
+                  navigate('/settings?tab=profile');
                 }}
                 className="flex w-full items-center gap-3 px-4 py-2.5 text-sm text-[var(--ff-text-secondary)] transition hover:bg-[var(--ff-background)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ff-primary)]"
               >

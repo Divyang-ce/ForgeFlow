@@ -1,127 +1,125 @@
+const mongoose = require('mongoose');
 const Rejection = require('../models/rejection.model');
 const ProductionBatch = require('../models/productionBatch.model');
 const { notifyRoles } = require('../utils/notify');
 
 
-// Create Rejection
+// Create Rejection (serialized per batch via transaction + batch lock)
 const createRejection = async (req, res) => {
+  const {
+    batch,
+    quantity,
+    reason,
+    stage,
+    action,
+    remarks,
+  } = req.body;
+
+  // Validate quantity upfront
+  if (
+    typeof quantity !== 'number' ||
+    !Number.isFinite(quantity) ||
+    quantity <= 0
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Rejection quantity must be a positive number (KG)',
+    });
+  }
+
+  const session = await mongoose.startSession();
+  let createdId = null;
+
   try {
-    const {
-      batch,
-      quantity,
-      reason,
-      stage,
-      action,
-      remarks,
-    } = req.body;
+    await session.withTransaction(async () => {
+      // Atomically lock the parent batch document so concurrent rejections serialize
+      const batchExists = await ProductionBatch.findByIdAndUpdate(
+        batch,
+        { $inc: { concurrencyLock: 1 } },
+        { new: true, session }
+      );
 
-    // Check batch
-    const batchExists = await ProductionBatch.findById(batch);
+      if (!batchExists) {
+        const err = new Error('Production batch not found');
+        err.statusCode = 404;
+        throw err;
+      }
 
-    if (!batchExists) {
-      return res.status(404).json({
-        success: false,
-        message: 'Production batch not found',
-      });
-    }
-
-    // Validate quantity
-    if (
-      typeof quantity !== 'number' ||
-      !Number.isFinite(quantity) ||
-      quantity <= 0
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Rejection quantity must be a positive number',
-      });
-    }
-
-    /*
-      Calculate existing rejection quantity for this batch.
-
-      Example:
-
-      Batch rejected quantity = 50
-
-      Existing:
-      Rejection A = 20
-      Rejection B = 15
-
-      Already recorded = 35
-
-      New rejection = 20
-
-      Total = 35 + 20 = 55 ❌
-    */
-    const previousRejections = await Rejection.aggregate([
-      {
-        $match: {
-          batch: batchExists._id,
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalRejected: {
-            $sum: '$quantity',
+      const previousRejections = await Rejection.aggregate([
+        {
+          $match: {
+            batch: batchExists._id,
           },
         },
-      },
-    ]);
+        {
+          $group: {
+            _id: null,
+            totalRejected: {
+              $sum: '$quantity',
+            },
+          },
+        },
+      ]).session(session);
 
-    const alreadyRejected =
-      previousRejections.length > 0
-        ? previousRejections[0].totalRejected
-        : 0;
+      const alreadyRejected =
+        previousRejections.length > 0
+          ? previousRejections[0].totalRejected
+          : 0;
 
-    const remainingRejectionQuantity =
-      batchExists.rejectedQuantity - alreadyRejected;
+      const remainingRejectionQuantity =
+        Number(batchExists.rejectedQuantity || 0) - alreadyRejected;
 
-    // Check cumulative rejection quantity
-    if (quantity > remainingRejectionQuantity) {
-      return res.status(400).json({
-        success: false,
-        message: `Rejection quantity exceeds remaining rejected quantity. Remaining: ${remainingRejectionQuantity}`,
-      });
-    }
+      if (quantity > remainingRejectionQuantity) {
+        const err = new Error(
+          `Rejection quantity exceeds remaining rejected quantity. Remaining: ${remainingRejectionQuantity} KG`
+        );
+        err.statusCode = 400;
+        throw err;
+      }
 
-    // Create rejection
-    const rejection = await Rejection.create({
-      batch,
-      quantity,
-      reason,
-      stage,
-      action,
-      remarks,
+      // Create rejection (always attribute to logged-in user)
+      const [rejection] = await Rejection.create(
+        [
+          {
+            batch,
+            quantity,
+            reason,
+            stage,
+            action,
+            remarks,
+            reportedBy: req.user._id,
+          },
+        ],
+        { session }
+      );
 
-      // Always use logged-in user
-      reportedBy: req.user._id,
+      createdId = rejection._id;
     });
 
-    const populatedRejection =
-      await Rejection.findById(rejection._id)
-        .populate('batch')
-        .populate('reportedBy', 'name email role');
+    const populatedRejection = await Rejection.findById(createdId)
+      .populate('batch')
+      .populate('reportedBy', 'name email role');
 
     notifyRoles(['QUALITY_MANAGER', 'PRODUCTION_MANAGER'], {
       type: 'QUALITY_ALERT',
       title: `Rejection recorded: ${populatedRejection?.batch?.batchNumber || 'batch'}`,
-      message: `${rejection.quantity} unit(s) rejected. Reason: ${rejection.reason}`,
+      message: `${populatedRejection.quantity} KG rejected. Reason: ${populatedRejection.reason}`,
       link: '/rejections',
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Rejection record created successfully',
       rejection: populatedRejection,
     });
   } catch (error) {
-    res.status(400).json({
+    return res.status(error.statusCode || 400).json({
       success: false,
-      message: 'Failed to create rejection',
+      message: error.statusCode ? error.message : 'Failed to create rejection',
       error: error.message,
     });
+  } finally {
+    await session.endSession();
   }
 };
 
@@ -139,7 +137,11 @@ const getRejections = async (req, res) => {
     if (reportedBy) filter.reportedBy = reportedBy;
 
     const rejections = await Rejection.find(filter)
-      .populate({ path: 'batch', select: 'batchNumber product heatNumber inputQuantity goodQuantity rejectedQuantity status', populate: { path: 'product', select: 'name productCode materialGrade' } })
+      .populate({
+        path: 'batch',
+        select: 'batchNumber product heatNumber inputQuantity goodQuantity rejectedQuantity status',
+        populate: { path: 'product', select: 'name productCode materialGrade' },
+      })
       .populate('reportedBy', 'name email role')
       .sort({ createdAt: -1 });
 
@@ -186,138 +188,118 @@ const getRejection = async (req, res) => {
 };
 
 
-// Update Rejection
+// Update Rejection (serialized per batch via transaction + batch lock)
 const updateRejection = async (req, res) => {
+  const {
+    batch,
+    quantity,
+    reason,
+    stage,
+    action,
+    remarks,
+  } = req.body;
+
+  const session = await mongoose.startSession();
+  let updatedId = null;
+
   try {
-    // Find existing rejection
-    const existingRejection = await Rejection.findById(req.params.id);
+    await session.withTransaction(async () => {
+      const existingRejection = await Rejection.findById(req.params.id).session(session);
 
-    if (!existingRejection) {
-      return res.status(404).json({
-        success: false,
-        message: 'Rejection not found',
-      });
-    }
+      if (!existingRejection) {
+        const err = new Error('Rejection not found');
+        err.statusCode = 404;
+        throw err;
+      }
 
-    const {
-      batch,
-      quantity,
-      reason,
-      stage,
-      action,
-      remarks,
-    } = req.body;
+      const newBatch = batch || existingRejection.batch;
+      const newQuantity =
+        quantity !== undefined ? quantity : existingRejection.quantity;
 
-    // Use existing values when not being changed
-    const newBatch = batch || existingRejection.batch;
+      if (
+        typeof newQuantity !== 'number' ||
+        !Number.isFinite(newQuantity) ||
+        newQuantity <= 0
+      ) {
+        const err = new Error('Rejection quantity must be a positive number (KG)');
+        err.statusCode = 400;
+        throw err;
+      }
 
-    const newQuantity =
-      quantity !== undefined
-        ? quantity
-        : existingRejection.quantity;
+      // Atomically lock target batch document
+      const batchExists = await ProductionBatch.findByIdAndUpdate(
+        newBatch,
+        { $inc: { concurrencyLock: 1 } },
+        { new: true, session }
+      );
 
-    // Validate quantity
-    if (
-      typeof newQuantity !== 'number' ||
-      !Number.isFinite(newQuantity) ||
-      newQuantity <= 0
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Rejection quantity must be a positive number',
-      });
-    }
+      if (!batchExists) {
+        const err = new Error('Production batch not found');
+        err.statusCode = 404;
+        throw err;
+      }
 
-    // Check batch
-    const batchExists = await ProductionBatch.findById(newBatch);
-
-    if (!batchExists) {
-      return res.status(404).json({
-        success: false,
-        message: 'Production batch not found',
-      });
-    }
-
-    /*
-      Exclude the current rejection from the calculation.
-
-      Example:
-
-      Batch rejected quantity = 50
-
-      Rejection A = 20
-      Rejection B = 15  <-- current
-
-      Other rejections = 20
-
-      New quantity = 30
-
-      20 + 30 = 50 ✅
-    */
-    const previousRejections = await Rejection.aggregate([
-      {
-        $match: {
-          batch: batchExists._id,
-          _id: { $ne: existingRejection._id },
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalRejected: {
-            $sum: '$quantity',
+      const previousRejections = await Rejection.aggregate([
+        {
+          $match: {
+            batch: batchExists._id,
+            _id: { $ne: existingRejection._id },
           },
         },
-      },
-    ]);
+        {
+          $group: {
+            _id: null,
+            totalRejected: {
+              $sum: '$quantity',
+            },
+          },
+        },
+      ]).session(session);
 
-    const alreadyRejected =
-      previousRejections.length > 0
-        ? previousRejections[0].totalRejected
-        : 0;
+      const alreadyRejected =
+        previousRejections.length > 0
+          ? previousRejections[0].totalRejected
+          : 0;
 
-    const remainingRejectionQuantity =
-      batchExists.rejectedQuantity - alreadyRejected;
+      const remainingRejectionQuantity =
+        Number(batchExists.rejectedQuantity || 0) - alreadyRejected;
 
-    // Check cumulative rejection quantity
-    if (newQuantity > remainingRejectionQuantity) {
-      return res.status(400).json({
-        success: false,
-        message: `Rejection quantity exceeds remaining rejected quantity. Remaining: ${remainingRejectionQuantity}`,
-      });
-    }
+      if (newQuantity > remainingRejectionQuantity) {
+        const err = new Error(
+          `Rejection quantity exceeds remaining rejected quantity. Remaining: ${remainingRejectionQuantity} KG`
+        );
+        err.statusCode = 400;
+        throw err;
+      }
 
-    // Update allowed fields
-    existingRejection.batch = newBatch;
-    existingRejection.quantity = newQuantity;
+      existingRejection.batch = newBatch;
+      existingRejection.quantity = newQuantity;
 
-    if (reason !== undefined) {
-      existingRejection.reason = reason;
-    }
+      if (reason !== undefined) {
+        existingRejection.reason = reason;
+      }
 
-    if (stage !== undefined) {
-      existingRejection.stage = stage.toUpperCase();
-    }
+      if (stage !== undefined) {
+        existingRejection.stage = stage.toUpperCase();
+      }
 
-    if (action !== undefined) {
-      existingRejection.action = action.toUpperCase();
-    }
+      if (action !== undefined) {
+        existingRejection.action = action.toUpperCase();
+      }
 
-    if (remarks !== undefined) {
-      existingRejection.remarks = remarks;
-    }
+      if (remarks !== undefined) {
+        existingRejection.remarks = remarks;
+      }
 
-    // Do NOT allow reportedBy from request body
-    // Keep original reporter for audit/history
+      await existingRejection.save({ session });
+      updatedId = existingRejection._id;
+    });
 
-    await existingRejection.save();
+    const updatedRejection = await Rejection.findById(updatedId)
+      .populate('batch')
+      .populate('reportedBy', 'name email role');
 
-    const updatedRejection =
-      await Rejection.findById(existingRejection._id)
-        .populate('batch')
-        .populate('reportedBy', 'name email role');
-
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: 'Rejection updated successfully',
       rejection: updatedRejection,
@@ -328,13 +310,17 @@ const updateRejection = async (req, res) => {
         ? Object.values(error.errors)
             .map((item) => item.message)
             .join('. ')
+        : error.statusCode
+        ? error.message
         : null;
 
-    res.status(400).json({
+    return res.status(error.statusCode || 400).json({
       success: false,
       message: friendlyMessage || 'Failed to update rejection',
       error: error.message,
     });
+  } finally {
+    await session.endSession();
   }
 };
 
@@ -342,7 +328,6 @@ const updateRejection = async (req, res) => {
 // Delete Rejection
 const deleteRejection = async (req, res) => {
   try {
-    // Find rejection first
     const rejection = await Rejection.findById(req.params.id);
 
     if (!rejection) {
@@ -352,7 +337,6 @@ const deleteRejection = async (req, res) => {
       });
     }
 
-    // Find associated production batch
     const batch = await ProductionBatch.findById(rejection.batch);
 
     if (!batch) {
@@ -363,24 +347,13 @@ const deleteRejection = async (req, res) => {
       });
     }
 
-    // ========================================================
-    // PREVENT DELETE FOR COMPLETED/CANCELLED BATCH
-    // ========================================================
-
-    if (
-      batch.status === 'COMPLETED' ||
-      batch.status === 'CANCELLED'
-    ) {
+    if (batch.status === 'COMPLETED' || batch.status === 'CANCELLED') {
       return res.status(400).json({
         success: false,
         message:
           'Cannot delete rejection for a completed or cancelled production batch',
       });
     }
-
-    // ========================================================
-    // DELETE REJECTION
-    // ========================================================
 
     await Rejection.findByIdAndDelete(rejection._id);
 

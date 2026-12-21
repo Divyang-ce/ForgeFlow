@@ -59,6 +59,7 @@ function createMockQuery(data) {
     select: () => query,
     limit: () => query,
     skip: () => query,
+    lean: () => query,
     exec: () => Promise.resolve(data),
     then: (resolve, reject) => Promise.resolve(data).then(resolve, reject),
   };
@@ -66,7 +67,7 @@ function createMockQuery(data) {
 }
 
 async function runApiTests() {
-  console.log('🧪 Starting ForgeTrack Complete API & CRUD Route Suite...\n');
+  console.log('🧪 Starting ForgeFlow Complete API & CRUD Route Suite...\n');
   let passed = 0;
   let failed = 0;
 
@@ -111,7 +112,7 @@ async function runApiTests() {
   RawMaterial.find = () => createMockQuery([{ materialName: 'Steel Bar', materialCode: 'RM-001', grade: 'EN8', heatNumber: 'HN-2026-001', supplier: { name: 'ABC Steel' } }]);
   RawMaterial.countDocuments = async () => 1;
 
-  User.find = () => createMockQuery([{ name: 'Raj', email: 'raj@forgetrack.com', role: 'PRODUCTION_MANAGER' }]);
+  User.find = () => createMockQuery([{ name: 'Raj', email: 'raj@ForgeFlow.com', role: 'PRODUCTION_MANAGER' }]);
   User.countDocuments = async () => 1;
 
   Notification.find = () => createMockQuery([{ title: 'Low Stock Alert', type: 'LOW_STOCK', isRead: false }]);
@@ -335,6 +336,32 @@ async function runApiTests() {
       assert.strictEqual(res.body.data.timelineSummary.heatNumber, 'HN-2026-001');
     });
 
+    await asyncTest('Traceability reports HOLD inspection as HOLD and excludes CANCELLED dispatches', async () => {
+      const origQcFind = QualityInspection.find;
+      const origDispFind = Dispatch.find;
+      QualityInspection.find = () => createMockQuery([{ result: 'HOLD', parameters: [] }]);
+      Dispatch.find = () =>
+        createMockQuery([
+          { dispatchNumber: 'DSP-1', quantity: 200, status: 'DELIVERED', customer: { name: 'A' } },
+          { dispatchNumber: 'DSP-2', quantity: 300, status: 'CANCELLED', customer: { name: 'B' } },
+        ]);
+      try {
+        const res = await makeRequest(server, {
+          hostname: 'localhost',
+          port,
+          path: '/api/traceability/batch/BATCH-001',
+          method: 'GET',
+          headers: { Authorization: `Bearer ${adminToken}` },
+        });
+        assert.strictEqual(res.status, 200);
+        assert.strictEqual(res.body.data.timelineSummary.overallQuality, 'HOLD');
+        assert.strictEqual(res.body.data.dispatchSummary.totalDispatchedQuantity, 200);
+      } finally {
+        QualityInspection.find = origQcFind;
+        Dispatch.find = origDispFind;
+      }
+    });
+
     // 13. Reverse Traceability by Heat Number
     console.log('\n📦 13. Reverse Traceability by Heat Number API');
     await asyncTest('GET /api/traceability/heat/HN-2026-001 returns derived batches & dispatches', async () => {
@@ -452,11 +479,11 @@ async function runApiTests() {
             Authorization: `Bearer ${adminToken}`,
           },
         },
-        { companyName: 'ForgeTrack Industries', city: 'Ahmedabad', state: 'Gujarat', gst: '24abcde1234f1z5' }
+        { companyName: 'ForgeFlow Industries', city: 'Ahmedabad', state: 'Gujarat', gst: '24abcde1234f1z5' }
       );
       assert.strictEqual(res.status, 200);
       assert.strictEqual(res.body.success, true);
-      assert.strictEqual(res.body.data.company.companyName, 'ForgeTrack Industries');
+      assert.strictEqual(res.body.data.company.companyName, 'ForgeFlow Industries');
       assert.strictEqual(res.body.data.company.gst, '24ABCDE1234F1Z5');
     });
 
@@ -472,6 +499,90 @@ async function runApiTests() {
       assert.strictEqual(res.body.success, true);
       assert.strictEqual(res.body.data.company.companyName, 'ForgeFlow Manufacturing');
     });
+
+    // 16. Global Search API
+    console.log('\n📦 16. Global Search API');
+    await asyncTest('GET /api/search without token responds 401', async () => {
+      const res = await makeRequest(server, {
+        hostname: 'localhost',
+        port,
+        path: '/api/search?q=BATCH',
+        method: 'GET',
+      });
+      assert.strictEqual(res.status, 401);
+    });
+
+    await asyncTest('GET /api/search with 1 char returns empty result set cleanly', async () => {
+      const res = await makeRequest(server, {
+        hostname: 'localhost',
+        port,
+        path: '/api/search?q=a',
+        method: 'GET',
+        headers: { Authorization: `Bearer ${operatorToken}` },
+      });
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(res.body.success, true);
+      assert.strictEqual(res.body.total, 0);
+    });
+
+    await asyncTest('GET /api/search returns grouped matches across modules and handles regex characters', async () => {
+      const res = await makeRequest(server, {
+        hostname: 'localhost',
+        port,
+        path: '/api/search?q=' + encodeURIComponent('BATCH-001 (EN8)+'),
+        method: 'GET',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(res.body.success, true);
+      assert.ok(Array.isArray(res.body.data.batches));
+      assert.ok(Array.isArray(res.body.data.materials));
+      assert.ok(Array.isArray(res.body.data.products));
+      assert.ok(Array.isArray(res.body.data.suppliers));
+      assert.ok(Array.isArray(res.body.data.customers));
+      assert.ok(Array.isArray(res.body.data.machines));
+      assert.ok(Array.isArray(res.body.data.dispatches));
+      assert.ok(typeof res.body.total === 'number');
+    });
+
+    await asyncTest('GET /api/search hides sensitive business records for OPERATOR', async () => {
+      const res = await makeRequest(server, {
+        hostname: 'localhost',
+        port,
+        path: '/api/search?q=Steel',
+        method: 'GET',
+        headers: { Authorization: `Bearer ${operatorToken}` },
+      });
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(res.body.data.customers.length, 0);
+      assert.strictEqual(res.body.data.suppliers.length, 0);
+      assert.strictEqual(res.body.data.dispatches.length, 0);
+      assert.strictEqual(res.body.data.materials.length, 0);
+    });
+
+    // 17. Operator Least-Privilege RBAC on Business Data
+    console.log('\n📦 17. Operator RBAC on Sensitive Business Routes');
+    for (const restrictedPath of [
+      '/api/customers',
+      '/api/suppliers',
+      '/api/reports/production',
+      '/api/dispatches',
+      '/api/inventory-transactions',
+      '/api/raw-materials',
+      '/api/traceability/reverse?heatNumber=HN-2026-001',
+    ]) {
+      await asyncTest(`GET ${restrictedPath} is blocked for OPERATOR (403 Forbidden)`, async () => {
+        const res = await makeRequest(server, {
+          hostname: 'localhost',
+          port,
+          path: restrictedPath,
+          method: 'GET',
+          headers: { Authorization: `Bearer ${operatorToken}` },
+        });
+        assert.strictEqual(res.status, 403);
+        assert.strictEqual(res.body.success, false);
+      });
+    }
 
   } finally {
     await new Promise((resolve) => server.close(resolve));

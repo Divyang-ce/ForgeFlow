@@ -524,7 +524,7 @@ function Production() {
         </head>
         <body>
           <div class="label-card">
-            <div class="title">ForgeTrack QR Label</div>
+            <div class="title">ForgeFlow QR Label</div>
             <div class="sub">Production Batch Verification</div>
             <img class="qr-img" src="${qrModal.qrDataUrl}" alt="Batch QR Code" />
             <table class="info-table">
@@ -728,7 +728,7 @@ function Production() {
 
             <SummaryCard
               title="Good Production"
-              value={`${totalGood.toLocaleString()} pcs`}
+              value={`${totalGood.toLocaleString()} KG`}
               subtitle={`${plannedCount} batches planned`}
               icon={PackageCheck}
             />
@@ -862,7 +862,7 @@ function Production() {
                         </td>
 
                         <td className="whitespace-nowrap font-medium">
-                          {batch.planned.toLocaleString()} pcs
+                          {batch.planned.toLocaleString()} KG
                         </td>
 
                         <td>

@@ -98,7 +98,7 @@ function Reports() {
   const [error, setError] = useState('');
 
   const [productionReport, setProductionReport] = useState({ summary: {}, data: [] });
-  const [inventoryReport, setInventoryReport] = useState({ summary: {}, data: [] });
+  const [, setInventoryReport] = useState({ summary: {}, data: [] });
   const [qualityReport, setQualityReport] = useState({ summary: {}, data: [] });
   const [dispatches, setDispatches] = useState([]);
 
@@ -129,7 +129,7 @@ function Reports() {
       if (dispRes.status === 'fulfilled' && dispRes.value.data) {
         setDispatches(dispRes.value.data.dispatches || dispRes.value.data.data || []);
       }
-    } catch (err) {
+    } catch {
       setError('Failed to fetch reports data from server. Please verify backend connection.');
     } finally {
       setLoading(false);
@@ -137,12 +137,18 @@ function Reports() {
   };
 
   useEffect(() => {
-    fetchReportsData();
+    const timer = window.setTimeout(() => {
+      fetchReportsData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Summary Metrics
   const summary = productionReport.summary || {};
-  const qualSummary = qualityReport.summary || {};
+  const qualSummary = useMemo(
+    () => qualityReport.summary || {},
+    [qualityReport.summary]
+  );
 
   const totalInput = summary.totalInputQuantity || 0;
   const totalGood = summary.totalGoodQuantity || 0;
@@ -266,8 +272,8 @@ function Reports() {
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-    } catch (err) {
-      alert(`Failed to export ${type} report. Please try again.`);
+    } catch {
+      setError(`Failed to export ${type} report. Please try again.`);
     } finally {
       setExportingType('');
     }
@@ -277,10 +283,11 @@ function Reports() {
   const handleExportPdfCert = async (batchNumber) => {
     const targetBatch = batchNumber || certBatchNumber.trim();
     if (!targetBatch) {
-      alert('Please enter or select a valid Batch Number to export its Certificate.');
+      setError('Please enter or select a valid Batch Number to export its Certificate.');
       return;
     }
 
+    setError('');
     setExportingType('pdf');
     try {
       const response = await api.get(`/reports/export/pdf/traceability/${targetBatch}`, {
@@ -296,8 +303,8 @@ function Reports() {
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-    } catch (err) {
-      alert(`Failed to export PDF certificate for ${targetBatch}. Ensure batch exists.`);
+    } catch {
+      setError(`Failed to export PDF certificate for ${targetBatch}. Ensure batch exists.`);
     } finally {
       setExportingType('');
     }

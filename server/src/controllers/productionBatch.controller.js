@@ -969,97 +969,138 @@ const cancelProductionBatch = async (req, res) => {
 // @route   DELETE /api/production-batches/:id
 // @access  Private (ADMIN)
 const deleteProductionBatch = async (req, res) => {
+  const mongoose = require('mongoose');
+  const session = await mongoose.startSession();
+
   try {
-    // Find batch first
-    const batch = await ProductionBatch.findById(req.params.id);
+    await session.withTransaction(async () => {
+      // Find batch first
+      const batch = await ProductionBatch.findById(req.params.id).session(session);
 
-    if (!batch) {
-      return res.status(404).json({
-        success: false,
-        message: 'Production batch not found',
-      });
-    }
+      if (!batch) {
+        const error = new Error('Production batch not found');
+        error.statusCode = 404;
+        throw error;
+      }
 
-    // ========================================================
-    // CHECK QUALITY INSPECTIONS
-    // ========================================================
+      // Check linked quality inspections
+      const inspectionExists = await QualityInspection.exists({
+        batch: batch._id,
+      }).session(session);
 
-    const inspectionExists = await QualityInspection.exists({
-      batch: batch._id,
+      if (inspectionExists) {
+        const error = new Error(
+          'Cannot delete production batch because quality inspection records exist'
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
+      // Check linked rejections
+      const rejectionExists = await Rejection.exists({
+        batch: batch._id,
+      }).session(session);
+
+      if (rejectionExists) {
+        const error = new Error(
+          'Cannot delete production batch because rejection records exist'
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
+      // Check linked dispatches
+      const dispatchExists = await Dispatch.exists({
+        batch: batch._id,
+      }).session(session);
+
+      if (dispatchExists) {
+        const error = new Error(
+          'Cannot delete production batch because dispatch records exist'
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
+      // Only allow deleting PLANNED or CANCELLED batches with no recorded output.
+      // (Every batch has inputQuantity > 0, so checking inputQuantity would block all deletions.)
+      if (
+        (batch.status !== 'PLANNED' && batch.status !== 'CANCELLED') ||
+        Number(batch.goodQuantity) > 0 ||
+        Number(batch.rejectedQuantity) > 0
+      ) {
+        const error = new Error(
+          'Cannot delete a production batch after production has started. Cancel the batch or clear recorded outputs first.'
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
+      // If raw material stock was issued and not yet reversed (e.g. deleting a PLANNED batch),
+      // restore it atomically before deleting the batch.
+      const issueTransaction = await InventoryTransaction.findOne({
+        referenceId: batch._id,
+        referenceType: 'PRODUCTION_BATCH',
+        transactionType: 'ISSUE',
+        material: batch.rawMaterial,
+      }).session(session);
+
+      const existingReturn = await InventoryTransaction.findOne({
+        referenceId: batch._id,
+        referenceType: 'PRODUCTION_BATCH',
+        transactionType: 'RETURN',
+      }).session(session);
+
+      if (issueTransaction && !existingReturn) {
+        const material = await RawMaterial.findById(batch.rawMaterial).session(session);
+        if (material) {
+          const restoredStock =
+            Number(material.availableQuantity || 0) + Number(batch.inputQuantity || 0);
+          material.availableQuantity = restoredStock;
+
+          if (restoredStock <= 0) {
+            material.status = 'CONSUMED';
+          } else if (restoredStock < Number(material.receivedQuantity || 0)) {
+            material.status = 'PARTIALLY_USED';
+          } else {
+            material.status = 'AVAILABLE';
+          }
+
+          await material.save({ session });
+
+          await InventoryTransaction.create(
+            [
+              {
+                material: material._id,
+                transactionType: 'RETURN',
+                quantity: batch.inputQuantity,
+                referenceType: 'PRODUCTION_BATCH',
+                referenceId: batch._id,
+                performedBy: req.user._id,
+                date: new Date(),
+                remarks: `Deletion reversal: ${batch.batchNumber}`,
+              },
+            ],
+            { session }
+          );
+        }
+      }
+
+      await ProductionBatch.findByIdAndDelete(batch._id).session(session);
     });
-
-    if (inspectionExists) {
-      return res.status(400).json({
-        success: false,
-        message:
-          'Cannot delete production batch because quality inspection records exist',
-      });
-    }
-
-    // ========================================================
-    // CHECK REJECTIONS
-    // ========================================================
-
-    const rejectionExists = await Rejection.exists({
-      batch: batch._id,
-    });
-
-    if (rejectionExists) {
-      return res.status(400).json({
-        success: false,
-        message:
-          'Cannot delete production batch because rejection records exist',
-      });
-    }
-
-    // ========================================================
-    // CHECK DISPATCHES
-    // ========================================================
-
-    const dispatchExists = await Dispatch.exists({
-      batch: batch._id,
-    });
-
-    if (dispatchExists) {
-      return res.status(400).json({
-        success: false,
-        message:
-          'Cannot delete production batch because dispatch records exist',
-      });
-    }
-
-    // ========================================================
-    // CHECK PRODUCTION PROGRESS
-    // ========================================================
-
-    if (
-      Number(batch.inputQuantity) > 0 ||
-      Number(batch.goodQuantity) > 0 ||
-      Number(batch.rejectedQuantity) > 0
-    ) {
-      return res.status(400).json({
-        success: false,
-        message:
-          'Cannot delete a production batch after production has started',
-      });
-    }
-
-    // ========================================================
-    // DELETE BATCH
-    // ========================================================
-
-    await ProductionBatch.findByIdAndDelete(batch._id);
 
     return res.status(200).json({
       success: true,
       message: 'Production batch deleted successfully',
     });
   } catch (error) {
-    return res.status(500).json({
+    return res.status(error.statusCode || 500).json({
       success: false,
-      message: 'Failed to delete production batch',
+      message: error.statusCode ? error.message : 'Failed to delete production batch',
       error: error.message,
     });
+  } finally {
+    await session.endSession();
   }
 };
 

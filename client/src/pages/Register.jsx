@@ -32,6 +32,7 @@ function Register() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Wait until the saved session has been checked.
@@ -74,8 +75,8 @@ function Register() {
       return;
     }
 
-    if (form.password.length < 6) {
-      setError('Password must be at least 6 characters long.');
+    if (form.password.length < 8) {
+      setError('Password must be at least 8 characters long.');
       return;
     }
 
@@ -86,16 +87,28 @@ function Register() {
 
     setSubmitting(true);
     setError('');
+    setSuccessMessage('');
 
     try {
-      await register({
+      const result = await register({
         name,
         email,
         phone,
         password: form.password,
       });
 
-      navigate('/dashboard', { replace: true });
+      if (result.pendingApproval) {
+        setSuccessMessage(result.message);
+        setForm({
+          name: '',
+          email: '',
+          phone: '',
+          password: '',
+          confirmPassword: '',
+        });
+      } else {
+        navigate('/dashboard', { replace: true });
+      }
     } catch (err) {
       const message =
         err.response?.data?.message ||
@@ -238,6 +251,30 @@ function Register() {
             </p>
           </div>
 
+          {/* Success / Pending Approval message */}
+          {successMessage && (
+            <div
+              role="status"
+              className="mt-6 flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
+            >
+              <ShieldCheck
+                size={19}
+                className="mt-0.5 shrink-0 text-emerald-600"
+              />
+
+              <div>
+                <p className="font-semibold">Registration submitted</p>
+                <p className="mt-1">{successMessage}</p>
+                <Link
+                  to="/login"
+                  className="mt-2 inline-block font-semibold text-emerald-700 underline hover:text-emerald-900"
+                >
+                  Go to Sign In
+                </Link>
+              </div>
+            </div>
+          )}
+
           {/* Error message */}
           {error && (
             <div
@@ -370,8 +407,8 @@ function Register() {
                   autoComplete="new-password"
                   value={form.password}
                   onChange={handleChange}
-                  placeholder="At least 6 characters"
-                  minLength={6}
+                  placeholder="At least 8 characters"
+                  minLength={8}
                   className="w-full rounded-lg border border-[#D7DDDF] bg-white py-3 pl-11 pr-12 text-sm text-[#182126] outline-none transition placeholder:text-[#AAB8BF] focus:border-[#F5763C] focus:ring-4 focus:ring-[#F5763C]/10"
                   required
                 />
@@ -416,7 +453,7 @@ function Register() {
                   value={form.confirmPassword}
                   onChange={handleChange}
                   placeholder="Re-enter your password"
-                  minLength={6}
+                  minLength={8}
                   className="w-full rounded-lg border border-[#D7DDDF] bg-white py-3 pl-11 pr-12 text-sm text-[#182126] outline-none transition placeholder:text-[#AAB8BF] focus:border-[#F5763C] focus:ring-4 focus:ring-[#F5763C]/10"
                   required
                 />
@@ -492,8 +529,9 @@ function Register() {
               </p>
 
               <p className="mt-1 text-xs leading-5 text-[#617078]">
-                New accounts are created with the Operator role. An
-                administrator can assign manager permissions anytime.
+                New accounts are created with the Operator role and require
+                administrator activation before signing in. An administrator
+                can also assign manager permissions anytime.
               </p>
             </div>
           </div>

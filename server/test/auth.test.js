@@ -307,7 +307,7 @@ async function runTests() {
       assert.strictEqual(res.status, 200);
       assert.strictEqual(res.body.success, true);
       assert.strictEqual(res.body.status, 'OK');
-      assert.strictEqual(res.body.message, 'ForgeTrack backend server is healthy and running');
+      assert.strictEqual(res.body.message, 'ForgeFlow backend server is healthy and running');
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }
@@ -377,6 +377,58 @@ async function runTests() {
       assert.strictEqual(res.status, 400);
       assert.strictEqual(res.body.success, false);
       assert.ok(res.body.message);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  await asyncTest('Register endpoint POST /api/auth/register enforces 8-character password minimum (400)', async () => {
+    const server = http.createServer(app);
+    await new Promise((resolve) => server.listen(0, resolve));
+    const port = server.address().port;
+
+    try {
+      const res = await makeRequest(
+        server,
+        {
+          hostname: 'localhost',
+          port,
+          path: '/api/auth/register',
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        },
+        { name: 'Test User', email: 'test@example.com', password: '123456' }
+      );
+
+      assert.strictEqual(res.status, 400);
+      assert.strictEqual(res.body.success, false);
+      assert.ok(res.body.message.includes('8 characters'));
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  await asyncTest('Notification preferences endpoint PUT /api/auth/notification-preferences requires auth (401)', async () => {
+    const server = http.createServer(app);
+    await new Promise((resolve) => server.listen(0, resolve));
+    const port = server.address().port;
+
+    try {
+      const res = await makeRequest(
+        server,
+        {
+          hostname: 'localhost',
+          port,
+          path: '/api/auth/notification-preferences',
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+        },
+        { lowStock: false }
+      );
+
+      assert.strictEqual(res.status, 401);
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }

@@ -112,7 +112,10 @@ function Rejections() {
   };
 
   useEffect(() => {
-    fetchData();
+    const timer = window.setTimeout(() => {
+      fetchData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // =========================================================
@@ -197,16 +200,17 @@ function Rejections() {
   // =========================================================
   const handleSaveRejection = async (e) => {
     e.preventDefault();
+    setError('');
 
     if (!form.batch) {
-      alert('Please select a production batch.');
+      setError('Please select a production batch.');
       return;
     }
 
     const qty = Number(form.quantity);
 
     if (!qty || qty <= 0) {
-      alert('Rejection quantity must be a positive number.');
+      setError('Rejection quantity must be a positive number (KG).');
       return;
     }
 
@@ -232,7 +236,7 @@ function Rejections() {
         await fetchData();
       }
     } catch (err) {
-      alert(
+      setError(
         err.response?.data?.message ||
         (editingRejection
           ? 'Failed to update rejection.'
@@ -248,12 +252,13 @@ function Rejections() {
   // =========================================================
   const handleDeleteRejection = async (id) => {
     if (!window.confirm('Are you sure you want to delete this rejection log?')) return;
+    setError('');
     try {
       await api.delete(`/rejections/${id}`);
       setRejections((prev) => prev.filter((i) => i._id !== id));
       if (selectedRejection?._id === id) setSelectedRejection(null);
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to delete rejection.');
+      setError(err.response?.data?.message || 'Failed to delete rejection.');
     }
   };
 
@@ -313,7 +318,7 @@ function Rejections() {
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard
           title="Total Defect Volume"
-          value={`${totalRejectedQty} PCS/KG`}
+          value={`${totalRejectedQty} KG`}
           subtitle={`${rejections.length} incidents reported`}
           icon={PackageX}
         />
@@ -515,7 +520,7 @@ function Rejections() {
                           {rej.quantity}
                         </span>{' '}
                         <span className="text-xs text-[var(--ff-text-muted)]">
-                          units
+                          KG
                         </span>
                       </td>
 
@@ -755,7 +760,7 @@ function Rejections() {
 
             <div className="min-w-0">
               <p className="truncate font-semibold text-[var(--ff-text)]">
-                {selectedRejection.quantity} units rejected
+                {selectedRejection.quantity} KG rejected
               </p>
               <div className="mt-1.5">
                 <StatusPill status={selectedRejection.action} />
@@ -766,7 +771,7 @@ function Rejections() {
           <div className="space-y-2.5 text-sm">
             <DetailRow
               label="Defect Quantity"
-              value={`${selectedRejection.quantity} units`}
+              value={`${selectedRejection.quantity} KG`}
             />
             <DetailRow
               label="Manufacturing Stage"

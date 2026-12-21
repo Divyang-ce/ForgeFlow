@@ -40,17 +40,28 @@ const navigation = [
       { name: 'Production', path: '/production', icon: Factory },
       { name: 'Quality', path: '/quality', icon: ClipboardCheck },
       { name: 'Rejections', path: '/rejections', icon: AlertTriangle },
-      { name: 'Dispatch', path: '/dispatch', icon: Truck },
+      {
+        name: 'Dispatch',
+        path: '/dispatch',
+        icon: Truck,
+        roles: ['ADMIN', 'PRODUCTION_MANAGER', 'STORE_MANAGER', 'QUALITY_MANAGER'],
+      },
     ],
   },
   {
     title: 'Inventory',
     items: [
-      { name: 'Raw Materials', path: '/inventory/materials', icon: Package },
+      {
+        name: 'Raw Materials',
+        path: '/inventory/materials',
+        icon: Package,
+        roles: ['ADMIN', 'STORE_MANAGER', 'PRODUCTION_MANAGER', 'QUALITY_MANAGER'],
+      },
       {
         name: 'Transactions',
         path: '/inventory/transactions',
         icon: ArrowLeftRight,
+        roles: ['ADMIN', 'STORE_MANAGER', 'PRODUCTION_MANAGER'],
       },
     ],
   },
@@ -58,15 +69,30 @@ const navigation = [
     title: 'Analysis',
     items: [
       { name: 'Traceability', path: '/traceability', icon: GitBranch },
-      { name: 'Reports', path: '/reports', icon: FileBarChart },
+      {
+        name: 'Reports',
+        path: '/reports',
+        icon: FileBarChart,
+        roles: ['ADMIN', 'PRODUCTION_MANAGER', 'QUALITY_MANAGER', 'STORE_MANAGER'],
+      },
     ],
   },
   {
     title: 'Master Data',
     items: [
       { name: 'Products', path: '/master/products', icon: Boxes },
-      { name: 'Suppliers', path: '/master/suppliers', icon: Users },
-      { name: 'Customers', path: '/master/customers', icon: UserRound },
+      {
+        name: 'Suppliers',
+        path: '/master/suppliers',
+        icon: Users,
+        roles: ['ADMIN', 'STORE_MANAGER', 'PRODUCTION_MANAGER', 'QUALITY_MANAGER'],
+      },
+      {
+        name: 'Customers',
+        path: '/master/customers',
+        icon: UserRound,
+        roles: ['ADMIN', 'PRODUCTION_MANAGER', 'STORE_MANAGER'],
+      },
       { name: 'Machines', path: '/master/machines', icon: Cog },
     ],
   },
@@ -81,11 +107,21 @@ const adminNavigation = {
 
 function Sidebar() {
   const { user } = useAuth();
+  const role = user?.role?.toUpperCase() || '';
+
+  const filteredNavigation = navigation
+    .map((section) => ({
+      ...section,
+      items: section.items.filter(
+        (item) => !item.roles || item.roles.includes(role)
+      ),
+    }))
+    .filter((section) => section.items.length > 0);
 
   const sections =
-    user?.role?.toUpperCase() === 'ADMIN'
-      ? [...navigation, adminNavigation]
-      : navigation;
+    role === 'ADMIN'
+      ? [...filteredNavigation, adminNavigation]
+      : filteredNavigation;
 
   return (
     <aside

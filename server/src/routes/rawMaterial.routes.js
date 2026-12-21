@@ -16,16 +16,20 @@ const { authorizeRoles } = require('../middleware/role.middleware');
 router.use(authenticate);
 
 // Low stock alerts
-router.get('/alerts/low-stock', getLowStockMaterials);
+router.get(
+  '/alerts/low-stock',
+  authorizeRoles('ADMIN', 'STORE_MANAGER', 'PRODUCTION_MANAGER', 'QUALITY_MANAGER'),
+  getLowStockMaterials
+);
 
 router
   .route('/')
-  .get(getRawMaterials)
+  .get(authorizeRoles('ADMIN', 'STORE_MANAGER', 'PRODUCTION_MANAGER', 'QUALITY_MANAGER'), getRawMaterials)
   .post(authorizeRoles('ADMIN', 'STORE_MANAGER'), createRawMaterial);
 
 router
   .route('/:id')
-  .get(getRawMaterialById)
+  .get(authorizeRoles('ADMIN', 'STORE_MANAGER', 'PRODUCTION_MANAGER', 'QUALITY_MANAGER'), getRawMaterialById)
   .put(authorizeRoles('ADMIN', 'STORE_MANAGER'), updateRawMaterial)
   .delete(authorizeRoles('ADMIN'), deleteRawMaterial);
 

@@ -22,6 +22,8 @@ const isLastActiveAdmin = async (user) => {
   return otherAdmins === 0;
 };
 
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 // @desc    Get all users
 // @route   GET /api/users
 // @access  Private (ADMIN, PRODUCTION_MANAGER, STORE_MANAGER, QUALITY_MANAGER)
@@ -33,9 +35,10 @@ const getUsers = async (req, res, next) => {
     if (role) query.role = role.toUpperCase();
     if (isActive !== undefined) query.isActive = isActive === 'true';
     if (search) {
+      const safeSearch = escapeRegex(String(search).trim());
       query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
+        { name: { $regex: safeSearch, $options: 'i' } },
+        { email: { $regex: safeSearch, $options: 'i' } },
       ];
     }
 

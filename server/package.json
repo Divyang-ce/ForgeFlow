@@ -1,7 +1,7 @@
 {
   "name": "server",
   "version": "1.0.0",
-  "description": "ForgeTrack Manufacturing & Batch Traceability Management System API",
+  "description": "ForgeFlow Manufacturing & Batch Traceability Management System API",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",

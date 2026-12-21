@@ -6,6 +6,7 @@ const {
     getProfile,
     updateProfile,
     changePassword,
+    updateNotificationPreferences,
     getAdminDashboard
 } = require("../controllers/auth.controller");
 
@@ -56,6 +57,13 @@ router.put(
     "/change-password",
     authenticate,
     changePassword
+);
+
+// Update logged-in user's notification preferences
+router.put(
+    "/notification-preferences",
+    authenticate,
+    updateNotificationPreferences
 );
 
 

@@ -455,7 +455,10 @@ function Products() {
   }, []);
 
   useEffect(() => {
-    fetchProducts();
+    const timer = window.setTimeout(() => {
+      fetchProducts();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [fetchProducts]);
 
   // =========================================================

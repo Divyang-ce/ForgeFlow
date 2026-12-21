@@ -36,6 +36,7 @@ const getDashboardKPIs = async (req, res, next) => {
           quality: {
             totalInspections: 0,
             passCount: 0,
+            conditionalPassCount: 0,
             failCount: 0,
             holdCount: 0,
             passPercentage: 100,
@@ -81,7 +82,7 @@ const getDashboardKPIs = async (req, res, next) => {
       status: { $in: ['PLANNED', 'IN_PROGRESS'] },
     });
 
-    // 3. Inventory Stock Stats & Low Stock Count (threshold: 500 KG or custom)
+    // 3. Inventory Stock Stats & Low Stock Count (uses each material's minStock)
     const stockAgg = await RawMaterial.aggregate([
       {
         $group: {
@@ -93,7 +94,12 @@ const getDashboardKPIs = async (req, res, next) => {
               $cond: [
                 {
                   $and: [
-                    { $lte: ['$availableQuantity', 500] },
+                    {
+                      $lte: [
+                        '$availableQuantity',
+                        { $ifNull: ['$minStock', 500] },
+                      ],
+                    },
                     { $in: ['$status', ['AVAILABLE', 'PARTIALLY_USED']] },
                   ],
                 },
@@ -119,6 +125,9 @@ const getDashboardKPIs = async (req, res, next) => {
           _id: null,
           totalInspections: { $sum: 1 },
           passCount: { $sum: { $cond: [{ $eq: ['$result', 'PASS'] }, 1, 0] } },
+          conditionalPassCount: {
+            $sum: { $cond: [{ $eq: ['$result', 'CONDITIONAL_PASS'] }, 1, 0] },
+          },
           failCount: { $sum: { $cond: [{ $eq: ['$result', 'FAIL'] }, 1, 0] } },
           holdCount: { $sum: { $cond: [{ $eq: ['$result', 'HOLD'] }, 1, 0] } },
         },
@@ -128,12 +137,19 @@ const getDashboardKPIs = async (req, res, next) => {
     const qualityStats = qualityAgg[0] || {
       totalInspections: 0,
       passCount: 0,
+      conditionalPassCount: 0,
       failCount: 0,
       holdCount: 0,
     };
 
     const qualityPassRate = qualityStats.totalInspections > 0
-      ? parseFloat(((qualityStats.passCount / qualityStats.totalInspections) * 100).toFixed(2))
+      ? parseFloat(
+          (
+            ((qualityStats.passCount + qualityStats.conditionalPassCount) /
+              qualityStats.totalInspections) *
+            100
+          ).toFixed(2)
+        )
       : 100;
 
     // 5. Dispatch Stats
@@ -160,6 +176,7 @@ const getDashboardKPIs = async (req, res, next) => {
         quality: {
           totalInspections: qualityStats.totalInspections,
           passCount: qualityStats.passCount,
+          conditionalPassCount: qualityStats.conditionalPassCount,
           failCount: qualityStats.failCount,
           holdCount: qualityStats.holdCount,
           passPercentage: qualityPassRate,

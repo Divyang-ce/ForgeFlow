@@ -16,12 +16,12 @@ router.use(authenticate);
 
 router
   .route('/')
-  .get(getCustomers)
+  .get(authorizeRoles('ADMIN', 'PRODUCTION_MANAGER', 'STORE_MANAGER'), getCustomers)
   .post(authorizeRoles('ADMIN', 'PRODUCTION_MANAGER'), createCustomer);
 
 router
   .route('/:id')
-  .get(getCustomerById)
+  .get(authorizeRoles('ADMIN', 'PRODUCTION_MANAGER', 'STORE_MANAGER'), getCustomerById)
   .put(authorizeRoles('ADMIN', 'PRODUCTION_MANAGER'), updateCustomer)
   .delete(authorizeRoles('ADMIN'), deleteCustomer);
 

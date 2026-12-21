@@ -15,7 +15,6 @@ import {
   RefreshCw,
   ArrowLeftRight,
   CalendarDays,
-  Filter,
   History,
   Pencil,
   Trash2,
@@ -174,7 +173,10 @@ function Inventory() {
   }, [fetchMaterials, fetchSuppliers]);
 
   useEffect(() => {
-    loadInventory();
+    const timer = window.setTimeout(() => {
+      loadInventory();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadInventory]);
 
   // =========================================================
@@ -281,7 +283,10 @@ function Inventory() {
   }, [transactions]);
 
   useEffect(() => {
-    fetchTransactions();
+    const timer = window.setTimeout(() => {
+      fetchTransactions();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [fetchTransactions]);
 
   // =========================================================

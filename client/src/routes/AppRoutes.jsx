@@ -1,28 +1,30 @@
+import { Suspense, lazy } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { LoaderCircle } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
 import MainLayout from '../layouts/MainLayout';
 
-import Login from '../pages/Login';
-import Register from '../pages/Register';
-import Dashboard from '../pages/Dashboard';
-import Production from '../pages/Production';
-import Quality from '../pages/Quality';
-import Rejections from '../pages/Rejections';
-import Dispatch from '../pages/Dispatch';
-import Inventory from '../pages/Inventory';
-import Transactions from '../pages/Transactions';
-import Traceability from '../pages/Traceability';
-import Reports from '../pages/Reports';
-import Products from '../pages/Products';
-import Suppliers from '../pages/Suppliers';
-import Customers from '../pages/Customers';
-import Machines from '../pages/Machines';
-import Users from '../pages/Users';
-import Settings from '../pages/Settings';
+// Route-level code splitting keeps the initial JS bundle small and fast.
+const Login = lazy(() => import('../pages/Login'));
+const Register = lazy(() => import('../pages/Register'));
+const Dashboard = lazy(() => import('../pages/Dashboard'));
+const Production = lazy(() => import('../pages/Production'));
+const Quality = lazy(() => import('../pages/Quality'));
+const Rejections = lazy(() => import('../pages/Rejections'));
+const Dispatch = lazy(() => import('../pages/Dispatch'));
+const Inventory = lazy(() => import('../pages/Inventory'));
+const Transactions = lazy(() => import('../pages/Transactions'));
+const Traceability = lazy(() => import('../pages/Traceability'));
+const Reports = lazy(() => import('../pages/Reports'));
+const Products = lazy(() => import('../pages/Products'));
+const Suppliers = lazy(() => import('../pages/Suppliers'));
+const Customers = lazy(() => import('../pages/Customers'));
+const Machines = lazy(() => import('../pages/Machines'));
+const Users = lazy(() => import('../pages/Users'));
+const Settings = lazy(() => import('../pages/Settings'));
 
-// Show a loading screen while checking the saved session.
+// Show a loading screen while checking the saved session or loading a route chunk.
 function AuthLoading() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#F5F7F8]">
@@ -69,7 +71,7 @@ function PublicRoute() {
 function RoleRoute({ roles }) {
   const { user } = useAuth();
 
-  if (!roles.includes(user?.role)) {
+  if (!roles.includes(user?.role?.toUpperCase())) {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -78,73 +80,73 @@ function RoleRoute({ roles }) {
 
 function AppRoutes() {
   return (
-    <Routes>
-      {/* Public routes */}
-      <Route element={<PublicRoute />}>
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/signup" element={<Navigate to="/register" replace />} />
-      </Route>
+    <Suspense fallback={<AuthLoading />}>
+      <Routes>
+        {/* Public routes */}
+        <Route element={<PublicRoute />}>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/signup" element={<Navigate to="/register" replace />} />
+        </Route>
 
-      {/* Protected ERP routes */}
-      <Route element={<ProtectedRoute />}>
-        <Route path="/" element={<MainLayout />}>
-          <Route
-            index
-            element={<Navigate to="/dashboard" replace />}
-          />
+        {/* Protected ERP routes */}
+        <Route element={<ProtectedRoute />}>
+          <Route path="/" element={<MainLayout />}>
+            <Route
+              index
+              element={<Navigate to="/dashboard" replace />}
+            />
 
-          <Route path="dashboard" element={<Dashboard />} />
-          <Route path="production" element={<Production />} />
-          <Route path="quality" element={<Quality />} />
-          <Route path="rejections" element={<Rejections />} />
-          <Route path="dispatch" element={<Dispatch />} />
+            <Route path="dashboard" element={<Dashboard />} />
+            <Route path="production" element={<Production />} />
+            <Route path="quality" element={<Quality />} />
+            <Route path="rejections" element={<Rejections />} />
+            <Route path="traceability" element={<Traceability />} />
+            <Route path="master/products" element={<Products />} />
+            <Route path="master/machines" element={<Machines />} />
+            <Route path="settings" element={<Settings />} />
 
-          <Route
-            path="inventory/materials"
-            element={<Inventory />}
-          />
+            {/* Manager-level business & inventory routes (blocked for OPERATOR) */}
+            <Route
+              element={
+                <RoleRoute
+                  roles={[
+                    'ADMIN',
+                    'PRODUCTION_MANAGER',
+                    'STORE_MANAGER',
+                    'QUALITY_MANAGER',
+                  ]}
+                />
+              }
+            >
+              <Route path="dispatch" element={<Dispatch />} />
+              <Route path="inventory/materials" element={<Inventory />} />
+              <Route path="reports" element={<Reports />} />
+              <Route path="master/suppliers" element={<Suppliers />} />
+            </Route>
 
-          <Route
-            path="inventory/transactions"
-            element={<Transactions />}
-          />
+            <Route
+              element={
+                <RoleRoute
+                  roles={['ADMIN', 'PRODUCTION_MANAGER', 'STORE_MANAGER']}
+                />
+              }
+            >
+              <Route path="inventory/transactions" element={<Transactions />} />
+              <Route path="master/customers" element={<Customers />} />
+            </Route>
 
-          <Route path="traceability" element={<Traceability />} />
-          <Route path="reports" element={<Reports />} />
-
-          <Route
-            path="master/products"
-            element={<Products />}
-          />
-
-          <Route
-            path="master/suppliers"
-            element={<Suppliers />}
-          />
-
-          <Route
-            path="master/customers"
-            element={<Customers />}
-          />
-
-          <Route
-            path="master/machines"
-            element={<Machines />}
-          />
-
-          <Route path="settings" element={<Settings />} />
-
-          {/* Administrator-only pages */}
-          <Route element={<RoleRoute roles={['ADMIN']} />}>
-            <Route path="admin/users" element={<Users />} />
+            {/* Administrator-only pages */}
+            <Route element={<RoleRoute roles={['ADMIN']} />}>
+              <Route path="admin/users" element={<Users />} />
+            </Route>
           </Route>
         </Route>
-      </Route>
 
-      {/* Redirect unknown URLs */}
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        {/* Redirect unknown URLs */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   );
 }
 

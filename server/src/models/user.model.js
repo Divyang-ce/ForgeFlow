@@ -56,6 +56,13 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+
+    notificationPrefs: {
+      lowStock: { type: Boolean, default: true },
+      production: { type: Boolean, default: true },
+      quality: { type: Boolean, default: true },
+      dispatch: { type: Boolean, default: false },
+    },
   },
   {
     timestamps: true,

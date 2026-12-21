@@ -21,12 +21,15 @@ async function fetchNotifications() {
 // Loads the logged-in user's notifications, refreshes them every minute,
 // and respects the on/off switches saved in Settings > Notifications.
 function useNotifications() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
 
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [prefs, setPrefs] = useState(loadNotificationPrefs);
+  const [prefs, setPrefs] = useState(() => ({
+    ...loadNotificationPrefs(),
+    ...(user?.notificationPrefs || {}),
+  }));
 
   // Fetch from the server and store the result. State is only updated inside
   // the promise callbacks, never synchronously.
@@ -65,14 +68,21 @@ function useNotifications() {
     };
   }, [isAuthenticated, refresh]);
 
-  // Pick up preference changes made on the Settings page
+  // Pick up preference changes made on the Settings page or after user sync
   useEffect(() => {
-    const handleChange = () => setPrefs(loadNotificationPrefs());
+    const syncPrefs = () =>
+      setPrefs({
+        ...loadNotificationPrefs(),
+        ...(user?.notificationPrefs || {}),
+      });
 
-    window.addEventListener(SETTINGS_CHANGED_EVENT, handleChange);
-    return () =>
-      window.removeEventListener(SETTINGS_CHANGED_EVENT, handleChange);
-  }, []);
+    const timer = window.setTimeout(syncPrefs, 0);
+    window.addEventListener(SETTINGS_CHANGED_EVENT, syncPrefs);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener(SETTINGS_CHANGED_EVENT, syncPrefs);
+    };
+  }, [user?.notificationPrefs]);
 
   const notifications = useMemo(
     () => items.filter((item) => isNotificationTypeEnabled(item.type, prefs)),

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Search,
   Factory,
@@ -46,6 +47,7 @@ const tableClass =
   'ff-table w-full table-fixed [&_td]:!px-5 [&_th]:!px-5 [&_td]:align-middle [&_th]:!text-center [&_td]:!text-center [&_th:first-child]:!text-left [&_td:first-child]:!text-left';
 
 function Traceability() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState('forward'); // 'forward' | 'reverse'
 
   // Master records loaded from backend
@@ -105,7 +107,10 @@ function Traceability() {
   }, []);
 
   useEffect(() => {
-    fetchTraceabilityData();
+    const timer = window.setTimeout(() => {
+      fetchTraceabilityData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [fetchTraceabilityData]);
 
   // =========================================================
@@ -207,6 +212,19 @@ function Traceability() {
     }
   };
 
+  // Open Forward Traceability modal automatically when linked via ?batch=...
+  useEffect(() => {
+    const batchParam = searchParams.get('batch');
+    if (!batchParam) return undefined;
+    const timer = window.setTimeout(() => {
+      setActiveTab('forward');
+      handleTraceBatch(batchParam);
+      setSearchParams({}, { replace: true });
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
   // =========================================================
   // 4. REVERSE TRACEABILITY SEARCH (Customer Complaint / Root-Cause)
   // =========================================================
@@ -259,12 +277,12 @@ function Traceability() {
       const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `ForgeTrack_Certificate_${batchNumber}.pdf`);
+      link.setAttribute('download', `ForgeFlow_Certificate_${batchNumber}.pdf`);
       document.body.appendChild(link);
       link.click();
       link.parentNode.removeChild(link);
-    } catch (err) {
-      alert('Failed to download PDF Certificate. Please verify server connection.');
+    } catch {
+      setLoadError('Failed to download PDF Certificate. Please verify server connection.');
     }
   };
 
@@ -344,7 +362,7 @@ function Traceability() {
         />
         <SummaryCard
           title="Good Production"
-          value={`${stats.totalOutputGood.toLocaleString()} pcs`}
+          value={`${stats.totalOutputGood.toLocaleString()} KG`}
           subtitle="Inspected forged output"
           icon={CheckCircle2}
         />
@@ -1089,7 +1107,7 @@ function Traceability() {
                           <StatusPill status={d.status} fallbackStyle={statusStyles.DELIVERED} />
                         </div>
                         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-slate-600">
-                          <span>Quantity: {d.quantity} pcs</span>
+                          <span>Quantity: {d.quantity} KG</span>
                           <span>Vehicle: {d.transportDetails?.vehicleNumber || 'N/A'}</span>
                           <span>Transporter: {d.transportDetails?.transporterName || 'N/A'}</span>
                         </div>

@@ -112,7 +112,10 @@ function Customers() {
   }, []);
 
   useEffect(() => {
-    fetchCustomers();
+    const timer = window.setTimeout(() => {
+      fetchCustomers();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [fetchCustomers]);
 
   // =========================================================
@@ -253,7 +256,8 @@ function Customers() {
         getErrorMessage(
           error,
           'Failed to save customer. Please try again.'
-        )
+        ),
+        { cause: error }
       );
     }
   };
@@ -727,14 +731,15 @@ function Customers() {
       )}
 
       {/* Create / Edit Modal */}
-      <CustomerModal
-        key={editingCustomer?._id || 'new-customer'}
-        open={modalOpen}
-        onClose={closeModal}
-        onSave={saveCustomer}
-        customer={editingCustomer}
-        mode={editingCustomer ? 'edit' : 'create'}
-      />
+      {modalOpen && (
+        <CustomerModal
+          key={editingCustomer?._id || 'new-customer'}
+          onClose={closeModal}
+          onSave={saveCustomer}
+          customer={editingCustomer}
+          mode={editingCustomer ? 'edit' : 'create'}
+        />
+      )}
 
       {/* Details Modal */}
       {detailsCustomer && (
@@ -755,32 +760,22 @@ function Customers() {
    MODAL 1: CREATE / EDIT CUSTOMER
    =========================================================== */
 
-function CustomerModal({ open, onClose, onSave, customer, mode }) {
-  const [form, setForm] = useState(emptyForm);
+function CustomerModal({ onClose, onSave, customer, mode }) {
+  const [form, setForm] = useState(() =>
+    customer
+      ? {
+          name: customer.name || '',
+          contactPerson: customer.contactPerson || '',
+          email: customer.email || '',
+          phone: customer.phone || '',
+          address: customer.address || '',
+          gstNumber: customer.gstNumber || '',
+          isActive: customer.isActive ?? true,
+        }
+      : { ...emptyForm }
+  );
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-
-    setForm(
-      customer
-        ? {
-            name: customer.name || '',
-            contactPerson: customer.contactPerson || '',
-            email: customer.email || '',
-            phone: customer.phone || '',
-            address: customer.address || '',
-            gstNumber: customer.gstNumber || '',
-            isActive: customer.isActive ?? true,
-          }
-        : { ...emptyForm }
-    );
-
-    setError('');
-  }, [open, customer]);
-
-  if (!open) return null;
 
   const handleClose = () => {
     if (saving) return;

@@ -8,6 +8,7 @@ const {
 } = require('../controllers/traceability.controller');
 
 const { authenticate } = require('../middleware/auth.middleware');
+const { authorizeRoles } = require('../middleware/role.middleware');
 
 router.use(authenticate);
 
@@ -15,10 +16,18 @@ router.use(authenticate);
 router.get('/batch/:batchNumber', getTraceabilityByBatchNumber);
 
 // Reverse Traceability (Customer Complaint / Supplier Root-Cause)
-router.get('/reverse', getReverseTraceability);
+router.get(
+  '/reverse',
+  authorizeRoles('ADMIN', 'PRODUCTION_MANAGER', 'QUALITY_MANAGER', 'STORE_MANAGER'),
+  getReverseTraceability
+);
 
 // Lineage by Heat Number
-router.get('/heat/:heatNumber', getTraceabilityByHeatNumber);
+router.get(
+  '/heat/:heatNumber',
+  authorizeRoles('ADMIN', 'PRODUCTION_MANAGER', 'QUALITY_MANAGER', 'STORE_MANAGER'),
+  getTraceabilityByHeatNumber
+);
 
 module.exports = router;
 

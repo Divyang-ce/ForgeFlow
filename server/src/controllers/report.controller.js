@@ -109,6 +109,9 @@ const getQualityReport = async (req, res, next) => {
       .sort({ inspectionDate: -1 });
 
     const passCount = inspections.filter((i) => i.result === 'PASS').length;
+    const conditionalPassCount = inspections.filter(
+      (i) => i.result === 'CONDITIONAL_PASS'
+    ).length;
     const failCount = inspections.filter((i) => i.result === 'FAIL').length;
     const holdCount = inspections.filter((i) => i.result === 'HOLD').length;
 
@@ -117,9 +120,18 @@ const getQualityReport = async (req, res, next) => {
       summary: {
         totalInspections: inspections.length,
         passCount,
+        conditionalPassCount,
         failCount,
         holdCount,
-        passRate: inspections.length > 0 ? parseFloat(((passCount / inspections.length) * 100).toFixed(2)) : 100,
+        passRate:
+          inspections.length > 0
+            ? parseFloat(
+                (
+                  ((passCount + conditionalPassCount) / inspections.length) *
+                  100
+                ).toFixed(2)
+              )
+            : 100,
       },
       data: inspections,
     });
@@ -133,12 +145,17 @@ const getQualityReport = async (req, res, next) => {
 // @access  Private
 const exportExcelReport = async (req, res, next) => {
   try {
-    const { type } = req.query; // 'production', 'inventory', 'quality'
+    const { type, startDate, endDate, product, status, grade, supplier, result } = req.query; // 'production', 'inventory', 'quality'
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'ForgeTrack Management System';
+    workbook.creator = 'ForgeFlow Management System';
     workbook.created = new Date();
 
     if (type === 'inventory') {
+      const filter = {};
+      if (grade) filter.grade = grade.toUpperCase();
+      if (status) filter.status = status.toUpperCase();
+      if (supplier) filter.supplier = supplier;
+
       const worksheet = workbook.addWorksheet('Inventory Report');
       worksheet.columns = [
         { header: 'Material Code', key: 'materialCode', width: 18 },
@@ -151,7 +168,7 @@ const exportExcelReport = async (req, res, next) => {
         { header: 'Status', key: 'status', width: 15 },
       ];
 
-      const materials = await RawMaterial.find().populate('supplier', 'name').sort({ createdAt: -1 });
+      const materials = await RawMaterial.find(filter).populate('supplier', 'name').sort({ createdAt: -1 });
       materials.forEach((m) => {
         worksheet.addRow({
           materialCode: m.materialCode,
@@ -174,12 +191,20 @@ const exportExcelReport = async (req, res, next) => {
       };
 
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.setHeader('Content-Disposition', 'attachment; filename=ForgeTrack_Inventory_Report.xlsx');
+      res.setHeader('Content-Disposition', 'attachment; filename=ForgeFlow_Inventory_Report.xlsx');
       await workbook.xlsx.write(res);
       return res.end();
     }
 
     if (type === 'quality') {
+      const filter = {};
+      if (result) filter.result = result.toUpperCase();
+      if (startDate || endDate) {
+        filter.inspectionDate = {};
+        if (startDate) filter.inspectionDate.$gte = new Date(startDate);
+        if (endDate) filter.inspectionDate.$lte = new Date(endDate);
+      }
+
       const worksheet = workbook.addWorksheet('Quality Report');
       worksheet.columns = [
         { header: 'Inspection Date', key: 'date', width: 18 },
@@ -190,7 +215,7 @@ const exportExcelReport = async (req, res, next) => {
         { header: 'Remarks', key: 'remarks', width: 30 },
       ];
 
-      const inspections = await QualityInspection.find()
+      const inspections = await QualityInspection.find(filter)
         .populate({
           path: 'batch',
           populate: { path: 'product', select: 'name' },
@@ -217,7 +242,7 @@ const exportExcelReport = async (req, res, next) => {
       };
 
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.setHeader('Content-Disposition', 'attachment; filename=ForgeTrack_Quality_Report.xlsx');
+      res.setHeader('Content-Disposition', 'attachment; filename=ForgeFlow_Quality_Report.xlsx');
       await workbook.xlsx.write(res);
       return res.end();
     }
@@ -238,7 +263,16 @@ const exportExcelReport = async (req, res, next) => {
       { header: 'Status', key: 'status', width: 14 },
     ];
 
-    const batches = await ProductionBatch.find()
+    const prodFilter = {};
+    if (status) prodFilter.status = status.toUpperCase();
+    if (product) prodFilter.product = product;
+    if (startDate || endDate) {
+      prodFilter.productionDate = {};
+      if (startDate) prodFilter.productionDate.$gte = new Date(startDate);
+      if (endDate) prodFilter.productionDate.$lte = new Date(endDate);
+    }
+
+    const batches = await ProductionBatch.find(prodFilter)
       .populate('product', 'name productCode')
       .populate('machine', 'machineName machineCode')
       .populate('operator', 'name')
@@ -268,7 +302,7 @@ const exportExcelReport = async (req, res, next) => {
     };
 
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename=ForgeTrack_Production_Report.xlsx');
+    res.setHeader('Content-Disposition', 'attachment; filename=ForgeFlow_Production_Report.xlsx');
     await workbook.xlsx.write(res);
     res.end();
   } catch (error) {
@@ -304,7 +338,7 @@ const exportPdfTraceabilityCertificate = async (req, res, next) => {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename=ForgeTrack_Certificate_${batch.batchNumber}.pdf`
+      `attachment; filename=ForgeFlow_Certificate_${batch.batchNumber}.pdf`
     );
 
     doc.pipe(res);
@@ -313,7 +347,7 @@ const exportPdfTraceabilityCertificate = async (req, res, next) => {
     doc
       .fontSize(22)
       .fillColor('#0f172a')
-      .text('ForgeTrack Manufacturing & Quality Certificate', { align: 'center' });
+      .text('ForgeFlow Manufacturing & Quality Certificate', { align: 'center' });
     doc
       .fontSize(10)
       .fillColor('#64748b')
@@ -362,11 +396,28 @@ const exportPdfTraceabilityCertificate = async (req, res, next) => {
         });
       });
     }
+    doc.moveDown(1.5);
+
+    // Section 5: Rejections & Non-Conformances
+    doc.fontSize(14).fillColor('#0f766e').text('5. Rejections & Non-Conformances').moveDown(0.5);
+    doc.fontSize(10).fillColor('#1e293b');
+    if (rejections.length === 0) {
+      doc.text('No rejections recorded for this batch.');
+    } else {
+      rejections.forEach((rej, idx) => {
+        doc.text(
+          `Rejection #${idx + 1}: ${rej.quantity} KG | Stage: ${rej.stage} | Action: ${rej.action} | Reason: ${rej.reason}`
+        );
+        if (rej.remarks) {
+          doc.text(`   • Remarks: ${rej.remarks}`);
+        }
+      });
+    }
     doc.moveDown(2);
 
     // Signoff
     doc.fontSize(10).fillColor('#64748b');
-    doc.text('Verified & Authenticated by ForgeTrack System', { align: 'right' });
+    doc.text('Verified & Authenticated by ForgeFlow System', { align: 'right' });
     doc.text(`Generated on: ${new Date().toLocaleString()}`, { align: 'right' });
 
     doc.end();

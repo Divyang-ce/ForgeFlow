@@ -99,6 +99,14 @@ const productionBatchSchema = new mongoose.Schema(
       default: 'PLANNED',
       uppercase: true,
     },
+
+    // Internal sequence bumped inside transactions to serialize concurrent
+    // dispatch/rejection writes against the same batch.
+    concurrencyLock: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
   },
   {
     timestamps: true,
@@ -110,16 +118,14 @@ const productionBatchSchema = new mongoose.Schema(
 // VALIDATE QUANTITIES & CALCULATE PERCENTAGES
 // ==========================================
 
-productionBatchSchema.pre('save', function (next) {
+productionBatchSchema.pre('save', function () {
   if (this.inputQuantity > 0) {
     const totalOutput =
       this.goodQuantity + this.rejectedQuantity;
 
     if (totalOutput > this.inputQuantity) {
-      return next(
-        new Error(
-          'Good quantity + rejected quantity cannot exceed input quantity'
-        )
+      throw new Error(
+        'Good quantity + rejected quantity cannot exceed input quantity'
       );
     }
 
@@ -134,8 +140,6 @@ productionBatchSchema.pre('save', function (next) {
     this.yieldPercentage = 0;
     this.rejectionPercentage = 0;
   }
-
-  
 });
 
 

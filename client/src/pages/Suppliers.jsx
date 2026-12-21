@@ -467,7 +467,10 @@ function Suppliers() {
   }, []);
 
   useEffect(() => {
-    fetchSuppliers();
+    const timer = window.setTimeout(() => {
+      fetchSuppliers();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [fetchSuppliers]);
 
   // =========================================================
@@ -603,7 +606,8 @@ function Suppliers() {
       console.error('Failed to save supplier:', error);
 
       throw new Error(
-        getErrorMessage(error, 'Failed to save supplier. Please try again.')
+        getErrorMessage(error, 'Failed to save supplier. Please try again.'),
+        { cause: error }
       );
     }
   };

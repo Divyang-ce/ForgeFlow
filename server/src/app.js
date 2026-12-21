@@ -21,6 +21,7 @@ const traceabilityRoutes = require('./routes/traceability.routes');
 const dashboardRoutes = require('./routes/dashboard.routes');
 const reportRoutes = require('./routes/report.routes');
 const settingsRoutes = require('./routes/settings.routes');
+const searchRoutes = require('./routes/search.routes');
 
 const { notFoundHandler, errorHandler } = require('./middleware/error.middleware');
 
@@ -73,8 +74,8 @@ app.get('/api/health', (req, res) => {
   res.status(200).json({
     success: true,
     status: 'OK',
-    app: 'ForgeTrack API',
-    message: 'ForgeTrack backend server is healthy and running',
+    app: 'ForgeFlow API',
+    message: 'ForgeFlow backend server is healthy and running',
     timestamp: new Date().toISOString(),
   });
 });
@@ -98,6 +99,7 @@ app.use('/api/traceability', traceabilityRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/search', searchRoutes);
 
 // 404 Handler
 app.use(notFoundHandler);

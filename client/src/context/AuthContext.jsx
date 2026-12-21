@@ -92,7 +92,7 @@ export function AuthProvider({ children }) {
   };
 
   // Register a new user using the existing backend API.
-  // Public registration always creates an OPERATOR account on the server.
+  // Public registration creates an inactive OPERATOR pending admin approval.
   const register = async ({ name, email, password, phone }) => {
     const response = await api.post('/auth/register', {
       name,
@@ -101,20 +101,27 @@ export function AuthProvider({ children }) {
       ...(phone ? { phone } : {}),
     });
 
-    const { user: registeredUser, token: authToken } =
-      response.data.data;
+    const payload = response.data?.data || {};
+    const registeredUser = payload.user;
+    const authToken = payload.token;
 
-    localStorage.setItem('forgeflow_token', authToken);
+    if (authToken && registeredUser) {
+      localStorage.setItem('forgeflow_token', authToken);
+      localStorage.setItem(
+        'forgeflow_user',
+        JSON.stringify(registeredUser)
+      );
+      setToken(authToken);
+      setUser(registeredUser);
+    }
 
-    localStorage.setItem(
-      'forgeflow_user',
-      JSON.stringify(registeredUser)
-    );
-
-    setToken(authToken);
-    setUser(registeredUser);
-
-    return registeredUser;
+    return {
+      user: registeredUser,
+      pendingApproval: Boolean(response.data?.pendingApproval || !authToken),
+      message:
+        response.data?.message ||
+        'Account created successfully. An administrator must activate your account before you can sign in.',
+    };
   };
 
   // Logout user.
@@ -155,6 +162,7 @@ export function AuthProvider({ children }) {
 }
 
 // Custom hook for accessing authentication.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const context = useContext(AuthContext);
 

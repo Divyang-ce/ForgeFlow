@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Settings as SettingsIcon,
   Building2,
@@ -42,16 +43,32 @@ const profileFromUser = (user) => ({
   role: formatRole(user?.role),
 });
 
+const VALID_TABS = ['company', 'profile', 'notifications', 'security'];
+
 function Settings() {
   const { user, updateUser } = useAuth();
   const isAdmin = user?.role?.toUpperCase() === 'ADMIN';
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState('company');
+  const tabFromUrl = searchParams.get('tab');
+  const activeTab = VALID_TABS.includes(tabFromUrl) ? tabFromUrl : 'company';
+
+  const setActiveTab = (tabId) => {
+    const nextTab = VALID_TABS.includes(tabId) ? tabId : 'company';
+    if (nextTab === 'company') {
+      setSearchParams({}, { replace: true });
+    } else {
+      setSearchParams({ tab: nextTab }, { replace: true });
+    }
+  };
   // Company details are loaded from the server (cached locally for fast initial render)
   const [company, setCompany] = useState(loadCompanySettings);
   const [companyLoading, setCompanyLoading] = useState(true);
   const [profile, setProfile] = useState(() => profileFromUser(user));
-  const [notifications, setNotifications] = useState(loadNotificationPrefs);
+  const [notifications, setNotifications] = useState(() => ({
+    ...loadNotificationPrefs(),
+    ...(user?.notificationPrefs || {}),
+  }));
   const [security, setSecurity] = useState({
     currentPassword: '',
     newPassword: '',
@@ -206,12 +223,35 @@ function Settings() {
     }
 
     if (activeTab === 'notifications') {
-      if (!saveNotificationPrefs(notifications)) {
-        setError('Could not save in this browser (storage is blocked or full).');
-        return;
+      setSaving(true);
+
+      try {
+        const response = await api.put('/auth/notification-preferences', {
+          lowStock: Boolean(notifications.lowStock),
+          production: Boolean(notifications.production),
+          quality: Boolean(notifications.quality),
+          dispatch: Boolean(notifications.dispatch),
+        });
+
+        const updatedUser = response.data?.data?.user;
+        const savedPrefs = response.data?.data?.notificationPrefs || notifications;
+
+        if (updatedUser) {
+          updateUser(updatedUser);
+        }
+
+        saveNotificationPrefs(savedPrefs);
+        setNotifications(savedPrefs);
+        showSavedMessage('Notification preferences saved to your account.');
+      } catch (err) {
+        setError(
+          err.response?.data?.message ||
+            'Could not save notification preferences. Please try again.',
+        );
+      } finally {
+        setSaving(false);
       }
 
-      showSavedMessage('Notification preferences saved.');
       return;
     }
 
@@ -297,8 +337,36 @@ function Settings() {
       setProfile(profileFromUser(user));
       message = 'Profile fields reverted to your saved account details.';
     } else if (activeTab === 'notifications') {
-      setNotifications({ ...defaultNotificationPrefs });
-      clearNotificationPrefs();
+      setSaving(true);
+      setError('');
+
+      try {
+        const response = await api.put(
+          '/auth/notification-preferences',
+          defaultNotificationPrefs,
+        );
+        const updatedUser = response.data?.data?.user;
+        const savedPrefs =
+          response.data?.data?.notificationPrefs || defaultNotificationPrefs;
+
+        if (updatedUser) {
+          updateUser(updatedUser);
+        }
+
+        setNotifications({ ...savedPrefs });
+        clearNotificationPrefs();
+        saveNotificationPrefs(savedPrefs);
+        showSavedMessage('Notification preferences reset to default values.');
+      } catch (err) {
+        setError(
+          err.response?.data?.message ||
+            'Could not reset notification preferences. Please try again.',
+        );
+      } finally {
+        setSaving(false);
+      }
+
+      return;
     } else if (activeTab === 'security') {
       setSecurity({
         currentPassword: '',
@@ -660,19 +728,6 @@ function Settings() {
                     }))
                   }
                 />
-
-                <NotificationOption
-                  title="Daily Summary"
-                  description="Coming soon: daily summaries are not available yet."
-                  disabled
-                  checked={notifications.dailySummary}
-                  onChange={(checked) =>
-                    setNotifications((previous) => ({
-                      ...previous,
-                      dailySummary: checked,
-                    }))
-                  }
-                />
               </div>
             </>
           )}
@@ -812,7 +867,7 @@ function Settings() {
             About ForgeFlow Settings
           </h3>
           <p className="mt-1 text-sm leading-6 text-[var(--ff-text-muted)]">
-            Company details are stored on the server and can only be edited by administrators. Notification preferences are stored in this browser. Profile and password changes are saved to your account.
+            Company details are stored on the server and can only be edited by administrators. Profile, notification preferences, and password changes are saved to your account.
           </p>
         </div>
       </div>

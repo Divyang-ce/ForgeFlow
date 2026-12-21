@@ -8,6 +8,10 @@ const {
 } = require('../models');
 
 
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const ACTIVE_DISPATCH_STATUSES = ['READY', 'DISPATCHED', 'DELIVERED'];
+
 /**
  * Forward Traceability
  *
@@ -86,15 +90,15 @@ const getTraceabilityByBatchNumber = async (req, res, next) => {
       .sort({ dispatchDate: -1 });
 
     /*
-      Calculate total dispatched quantity.
-
-      This is useful for traceability because one batch
-      can have multiple dispatches.
+      Calculate total dispatched quantity, excluding CANCELLED dispatches.
     */
-    const totalDispatchedQuantity = dispatches.reduce(
-      (total, dispatch) => total + (dispatch.quantity || 0),
-      0
-    );
+    const totalDispatchedQuantity = dispatches
+      .filter((dispatch) =>
+        ACTIVE_DISPATCH_STATUSES.includes(
+          String(dispatch.status || '').toUpperCase()
+        )
+      )
+      .reduce((total, dispatch) => total + (dispatch.quantity || 0), 0);
 
     // 5. Complete traceability object
     const traceabilityData = {
@@ -194,14 +198,16 @@ const getTraceabilityByBatchNumber = async (req, res, next) => {
         operatorName:
           batch.operator?.name || 'N/A',
 
-        overallQuality:
-          qualityInspections.some(
-            (inspection) => inspection.result === 'FAIL'
-          )
-            ? 'FAIL'
-            : qualityInspections.length > 0
-            ? 'PASS'
-            : 'PENDING',
+        overallQuality: (() => {
+          if (qualityInspections.length === 0) return 'PENDING';
+          const results = qualityInspections.map((inspection) =>
+            String(inspection.result || '').toUpperCase()
+          );
+          if (results.includes('FAIL')) return 'FAIL';
+          if (results.includes('HOLD')) return 'HOLD';
+          if (results.includes('CONDITIONAL_PASS')) return 'CONDITIONAL_PASS';
+          return 'PASS';
+        })(),
 
         customersReached: dispatches
           .map((dispatch) => dispatch.customer?.name)
@@ -276,7 +282,7 @@ const getReverseTraceability = async (req, res, next) => {
     } else if (customerName) {
       const customers = await Customer.find({
         name: {
-          $regex: customerName.trim(),
+          $regex: escapeRegex(customerName.trim()),
           $options: 'i',
         },
       });
@@ -313,7 +319,7 @@ const getReverseTraceability = async (req, res, next) => {
         batchNumber.trim().toUpperCase();
     } else if (heatNumber) {
       batchQuery.heatNumber = {
-        $regex: `^${heatNumber.trim()}$`,
+        $regex: `^${escapeRegex(heatNumber.trim())}$`,
         $options: 'i',
       };
     } else if (targetDispatches.length > 0) {
@@ -448,7 +454,7 @@ const getTraceabilityByHeatNumber = async (req, res, next) => {
     // Find raw materials
     const rawMaterials = await RawMaterial.find({
       heatNumber: {
-        $regex: `^${heatNumber}$`,
+        $regex: `^${escapeRegex(heatNumber)}$`,
         $options: 'i',
       },
     }).populate('supplier');
@@ -456,7 +462,7 @@ const getTraceabilityByHeatNumber = async (req, res, next) => {
     // Find production batches
     const batches = await ProductionBatch.find({
       heatNumber: {
-        $regex: `^${heatNumber}$`,
+        $regex: `^${escapeRegex(heatNumber)}$`,
         $options: 'i',
       },
     })

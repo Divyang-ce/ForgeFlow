@@ -10,8 +10,12 @@ const {
 } = require('../controllers/report.controller');
 
 const { authenticate } = require('../middleware/auth.middleware');
+const { authorizeRoles } = require('../middleware/role.middleware');
 
 router.use(authenticate);
+router.use(
+  authorizeRoles('ADMIN', 'PRODUCTION_MANAGER', 'QUALITY_MANAGER', 'STORE_MANAGER')
+);
 
 // JSON reports
 router.get('/production', getProductionReport);

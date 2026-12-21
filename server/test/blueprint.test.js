@@ -62,7 +62,7 @@ function createMockQuery(data) {
 }
 
 async function runBlueprintTests() {
-  console.log('🧪 Starting ForgeTrack Blueprint Features Integration Suite...\n');
+  console.log('🧪 Starting ForgeFlow Blueprint Features Integration Suite...\n');
   let passed = 0;
   let failed = 0;
 
@@ -82,7 +82,7 @@ async function runBlueprintTests() {
   const adminUser = new User({
     _id: new mongoose.Types.ObjectId(),
     name: 'Admin Supervisor',
-    email: 'supervisor@forgetrack.com',
+    email: 'supervisor@ForgeFlow.com',
     role: 'ADMIN',
   });
   const token = adminUser.generateAuthToken();
@@ -161,7 +161,7 @@ async function runBlueprintTests() {
     {
       _id: new mongoose.Types.ObjectId(),
       batch: { batchNumber: 'BATCH-001', product: { name: 'Forged Shaft' } },
-      inspector: { name: 'Quality Officer', email: 'quality@forgetrack.com', role: 'QUALITY_MANAGER' },
+      inspector: { name: 'Quality Officer', email: 'quality@ForgeFlow.com', role: 'QUALITY_MANAGER' },
       result: 'PASS',
       inspectionDate: new Date(),
       remarks: 'Within specification',
@@ -262,7 +262,7 @@ async function runBlueprintTests() {
 
     await asyncTest('QRCode package generates valid Base64 Data URL for batch payload', async () => {
       const qrPayload = {
-        app: 'ForgeTrack',
+        app: 'ForgeFlow',
         batchNumber: 'BATCH-001',
         product: 'Forged Shaft',
         heatNumber: 'HN-2026-001',

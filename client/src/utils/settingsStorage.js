@@ -22,7 +22,6 @@ export const defaultNotificationPrefs = {
   production: true,
   quality: true,
   dispatch: false,
-  dailySummary: true,
 };
 
 // Which notification type is controlled by which preference switch.

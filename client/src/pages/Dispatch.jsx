@@ -212,38 +212,67 @@ function Field({ label, children, className = '' }) {
    CREATE DISPATCH MODAL
 ========================================================= */
 
+const APPROVED_INSPECTION_RESULTS = ['PASS', 'CONDITIONAL_PASS'];
+
+// Build map of batchId -> latest quality inspection result
+const buildLatestInspectionMap = (inspections = []) => {
+  const map = new Map();
+  const sorted = [...inspections].sort((a, b) => {
+    const aTime = new Date(a.inspectionDate || a.createdAt || 0).getTime();
+    const bTime = new Date(b.inspectionDate || b.createdAt || 0).getTime();
+    return bTime - aTime;
+  });
+
+  for (const insp of sorted) {
+    const batchId = String(getId(insp.batch));
+    if (batchId && !map.has(batchId)) {
+      map.set(batchId, String(insp.result || '').toUpperCase());
+    }
+  }
+
+  return map;
+};
+
+const getBatchDispatchEligibility = (batch, inspectionMap) => {
+  if (!batch) return { eligible: false, reason: 'No batch selected' };
+
+  const status = String(batch.status || '').toUpperCase();
+  if (status !== 'COMPLETED') {
+    return { eligible: false, reason: `Status: ${status}` };
+  }
+
+  const qcResult = inspectionMap?.get(String(batch._id));
+  if (!qcResult) {
+    return { eligible: false, reason: 'QC inspection pending' };
+  }
+
+  if (!APPROVED_INSPECTION_RESULTS.includes(qcResult)) {
+    return { eligible: false, reason: `QC: ${qcResult}` };
+  }
+
+  return { eligible: true, reason: `QC: ${qcResult}` };
+};
+
+const createInitialDispatchForm = () => ({
+  ...emptyForm,
+  dispatchNumber: `DSP-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
+  dispatchDate: new Date().toISOString().slice(0, 10),
+  transportDetails: { ...emptyForm.transportDetails },
+});
+
 function DispatchModal({
-  open,
   onClose,
   onSave,
   customers,
   batches,
   dispatches,
+  inspectionMap,
   saving,
 }) {
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(createInitialDispatchForm);
   const [error, setError] = useState('');
 
-  useEscape(open, onClose);
-
-  useEffect(() => {
-    if (open) {
-      const autoNumber = `DSP-${new Date().getFullYear()}-${String(
-        Date.now()
-      ).slice(-6)}`;
-
-      setForm({
-        ...emptyForm,
-        dispatchNumber: autoNumber,
-        dispatchDate: new Date().toISOString().slice(0, 10),
-        transportDetails: { ...emptyForm.transportDetails },
-      });
-
-      setError('');
-    }
-  }, [open]);
-
-  if (!open) return null;
+  useEscape(true, onClose);
 
   const selectedBatch = batches.find(
     (batch) => String(batch._id) === String(form.batch)
@@ -254,7 +283,7 @@ function DispatchModal({
     : 0;
 
   const selectedProduct = selectedBatch?.product || null;
-  const selectedUnit = selectedProduct?.unit || 'KG';
+  const selectedUnit = 'KG';
 
   const updateField = (event) => {
     const { name, value } = event.target;
@@ -510,17 +539,21 @@ function DispatchModal({
                         batch,
                         dispatches
                       );
-                      const unit = batch.product?.unit || 'KG';
+                      const eligibility = getBatchDispatchEligibility(
+                        batch,
+                        inspectionMap
+                      );
+                      const isDisabled = available <= 0 || !eligibility.eligible;
 
                       return (
                         <option
                           key={batch._id}
                           value={batch._id}
-                          disabled={available <= 0}
+                          disabled={isDisabled}
                         >
                           {batch.batchNumber} -{' '}
-                          {batch.product?.name || 'Product'} ({available} {unit}{' '}
-                          available)
+                          {batch.product?.name || 'Product'} ({available} KG
+                          available · {eligibility.reason})
                         </option>
                       );
                     })}
@@ -721,7 +754,7 @@ function DispatchDetails({
     ['Product', dispatch.product?.name || '—'],
     ['Batch Number', dispatch.batch?.batchNumber || '—'],
     ['Heat Number', dispatch.batch?.heatNumber || '—'],
-    ['Quantity', `${dispatch.quantity || 0} ${dispatch.product?.unit || 'KG'}`],
+    ['Quantity', `${dispatch.quantity || 0} KG`],
     [
       'Dispatch Date',
       dispatch.dispatchDate
@@ -970,6 +1003,8 @@ function Dispatch() {
   const [dispatches, setDispatches] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [batches, setBatches] = useState([]);
+  const [inspections, setInspections] = useState([]);
+  const [modalKey, setModalKey] = useState(0);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -993,6 +1028,11 @@ function Dispatch() {
     setToast({ message, type });
   };
 
+  const inspectionMap = useMemo(
+    () => buildLatestInspectionMap(inspections),
+    [inspections]
+  );
+
   // The open details modal always reflects the latest data from the list
   const selectedDispatch = useMemo(
     () =>
@@ -1014,10 +1054,11 @@ function Dispatch() {
     }
 
     try {
-      const [dispRes, custRes, batchRes] = await Promise.allSettled([
+      const [dispRes, custRes, batchRes, qcRes] = await Promise.allSettled([
         api.get('/dispatches'),
         api.get('/customers'),
         api.get('/production-batches'),
+        api.get('/quality-inspections'),
       ]);
 
       if (dispRes.status === 'fulfilled') {
@@ -1054,6 +1095,14 @@ function Dispatch() {
         warnings.push('production batches');
       }
 
+      if (qcRes.status === 'fulfilled') {
+        const data = qcRes.value.data;
+
+        setInspections(data.inspections || data.data || []);
+      } else {
+        warnings.push('quality inspections');
+      }
+
       // Dispatch list still works without these, so only warn
       if (warnings.length > 0 && dispRes.status === 'fulfilled') {
         showToast(
@@ -1074,7 +1123,10 @@ function Dispatch() {
   }, []);
 
   useEffect(() => {
-    fetchData();
+    const timer = window.setTimeout(() => {
+      fetchData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [fetchData]);
 
   /* =====================================================
@@ -1142,6 +1194,7 @@ function Dispatch() {
   }, []);
 
   const openCreateModal = () => {
+    setModalKey((key) => key + 1);
     setShowModal(true);
   };
 
@@ -1459,7 +1512,7 @@ function Dispatch() {
                       dispatch.transportDetails?.vehicleNumber || '—';
                     const transporter =
                       dispatch.transportDetails?.transporterName || '';
-                    const unit = dispatch.product?.unit || 'KG';
+                    const unit = 'KG';
 
                     const date = dispatch.dispatchDate
                       ? new Date(dispatch.dispatchDate).toLocaleDateString(
@@ -1662,15 +1715,18 @@ function Dispatch() {
       )}
 
       {/* CREATE DISPATCH MODAL */}
-      <DispatchModal
-        open={showModal}
-        onClose={closeCreateModal}
-        onSave={handleCreateDispatch}
-        customers={customers}
-        batches={batches}
-        dispatches={dispatches}
-        saving={submitting}
-      />
+      {showModal && (
+        <DispatchModal
+          key={modalKey}
+          onClose={closeCreateModal}
+          onSave={handleCreateDispatch}
+          customers={customers}
+          batches={batches}
+          dispatches={dispatches}
+          inspectionMap={inspectionMap}
+          saving={submitting}
+        />
+      )}
 
       {/* DISPATCH DETAILS MODAL */}
       {selectedDispatch && (

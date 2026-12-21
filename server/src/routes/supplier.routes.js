@@ -16,12 +16,12 @@ router.use(authenticate);
 
 router
   .route('/')
-  .get(getSuppliers)
+  .get(authorizeRoles('ADMIN', 'STORE_MANAGER', 'PRODUCTION_MANAGER', 'QUALITY_MANAGER'), getSuppliers)
   .post(authorizeRoles('ADMIN', 'STORE_MANAGER'), createSupplier);
 
 router
   .route('/:id')
-  .get(getSupplierById)
+  .get(authorizeRoles('ADMIN', 'STORE_MANAGER', 'PRODUCTION_MANAGER', 'QUALITY_MANAGER'), getSupplierById)
   .put(authorizeRoles('ADMIN', 'STORE_MANAGER'), updateSupplier)
   .delete(authorizeRoles('ADMIN'), deleteSupplier);
 

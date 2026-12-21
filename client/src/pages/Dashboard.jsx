@@ -119,7 +119,10 @@ function Dashboard() {
   }, []);
 
   useEffect(() => {
-    fetchDashboardData();
+    const timer = window.setTimeout(() => {
+      fetchDashboardData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [fetchDashboardData]);
 
   // =========================================================
@@ -487,7 +490,7 @@ function Dashboard() {
                     </td>
 
                     <td className="whitespace-nowrap font-medium text-emerald-700">
-                      {Number(b.goodQuantity || 0).toLocaleString()} pcs
+                      {Number(b.goodQuantity || 0).toLocaleString()} KG
                     </td>
 
                     <td className="whitespace-nowrap">

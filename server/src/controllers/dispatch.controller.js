@@ -1,133 +1,212 @@
+const mongoose = require('mongoose');
 const Dispatch = require('../models/dispatch.model');
 const ProductionBatch = require('../models/productionBatch.model');
+const QualityInspection = require('../models/qualityInspection.model');
 const Customer = require('../models/customer.model');
 const Product = require('../models/product.model');
 const { notifyRoles } = require('../utils/notify');
 
+const ACTIVE_DISPATCH_STATUSES = ['READY', 'DISPATCHED', 'DELIVERED'];
+const APPROVED_INSPECTION_RESULTS = ['PASS', 'CONDITIONAL_PASS'];
 
-// Create Dispatch
+// Validate that a batch is completed and cleared by quality inspection.
+const validateBatchDispatchEligibility = async (batchDoc, session) => {
+  if (batchDoc.status !== 'COMPLETED') {
+    const err = new Error(
+      `Cannot dispatch batch '${batchDoc.batchNumber}' because its status is '${batchDoc.status}'. Only COMPLETED batches can be dispatched.`
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const latestInspectionQuery = QualityInspection.findOne({
+    batch: batchDoc._id,
+  }).sort({ inspectionDate: -1, createdAt: -1 });
+
+  if (session && typeof latestInspectionQuery.session === 'function') {
+    latestInspectionQuery.session(session);
+  }
+
+  const latestInspection = await latestInspectionQuery;
+
+  if (!latestInspection) {
+    const err = new Error(
+      `Cannot dispatch batch '${batchDoc.batchNumber}' because no quality inspection record exists.`
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (!APPROVED_INSPECTION_RESULTS.includes(latestInspection.result)) {
+    const err = new Error(
+      `Cannot dispatch batch '${batchDoc.batchNumber}' because its latest quality inspection result is '${latestInspection.result}'.`
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+};
+
+// Create Dispatch (serialized per batch via transaction + batch lock)
 const createDispatch = async (req, res) => {
+  const {
+    dispatchNumber,
+    customer,
+    batch,
+    product,
+    quantity,
+    dispatchDate,
+    transportDetails,
+    status,
+  } = req.body;
+
+  const targetStatus = status ? String(status).toUpperCase() : 'READY';
+
+  if (
+    typeof quantity !== 'number' ||
+    !Number.isFinite(quantity) ||
+    quantity <= 0
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Dispatch quantity must be a positive number (KG)',
+    });
+  }
+
+  const session = await mongoose.startSession();
+  let createdId = null;
+  let notifyPayload = null;
+
   try {
-    const {
-      dispatchNumber,
-      customer,
-      batch,
-      product,
-      quantity,
-      dispatchDate,
-      transportDetails,
-      status,
-    } = req.body;
+    await session.withTransaction(async () => {
+      // Check customer
+      const customerExists = await Customer.findById(customer).session(session);
+      if (!customerExists) {
+        const err = new Error('Customer not found');
+        err.statusCode = 404;
+        throw err;
+      }
 
-    // Check customer
-    const customerExists = await Customer.findById(customer);
+      // Check product
+      const productExists = await Product.findById(product).session(session);
+      if (!productExists) {
+        const err = new Error('Product not found');
+        err.statusCode = 404;
+        throw err;
+      }
 
-    if (!customerExists) {
-      return res.status(404).json({
-        success: false,
-        message: 'Customer not found',
-      });
-    }
+      // Atomically lock the parent batch document so concurrent dispatches serialize
+      const batchExists = await ProductionBatch.findByIdAndUpdate(
+        batch,
+        { $inc: { concurrencyLock: 1 } },
+        { new: true, session }
+      );
 
-    // Check product
-    const productExists = await Product.findById(product);
+      if (!batchExists) {
+        const err = new Error('Production batch not found');
+        err.statusCode = 404;
+        throw err;
+      }
 
-    if (!productExists) {
-      return res.status(404).json({
-        success: false,
-        message: 'Product not found',
-      });
-    }
+      // Ensure batch belongs to selected product
+      if (batchExists.product.toString() !== product.toString()) {
+        const err = new Error('Selected product does not belong to this batch');
+        err.statusCode = 400;
+        throw err;
+      }
 
-    // Check batch
-    const batchExists = await ProductionBatch.findById(batch);
+      // Block dispatching failed, held, uninspected, or incomplete batches
+      if (ACTIVE_DISPATCH_STATUSES.includes(targetStatus)) {
+        await validateBatchDispatchEligibility(batchExists, session);
 
-    if (!batchExists) {
-      return res.status(404).json({
-        success: false,
-        message: 'Production batch not found',
-      });
-    }
-
-    // Ensure batch belongs to selected product
-    if (batchExists.product.toString() !== product.toString()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Selected product does not belong to this batch',
-      });
-    }
-
-    // Find already dispatched quantity
-    const previousDispatches = await Dispatch.aggregate([
-      {
-        $match: {
-          batch: batchExists._id,
-          status: {
-            $in: ['READY', 'DISPATCHED', 'DELIVERED'],
+        // Find already dispatched quantity within the locked transaction snapshot
+        const previousDispatches = await Dispatch.aggregate([
+          {
+            $match: {
+              batch: batchExists._id,
+              status: {
+                $in: ACTIVE_DISPATCH_STATUSES,
+              },
+            },
           },
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalDispatched: {
-            $sum: '$quantity',
+          {
+            $group: {
+              _id: null,
+              totalDispatched: {
+                $sum: '$quantity',
+              },
+            },
           },
-        },
-      },
-    ]);
+        ]).session(session);
 
-    const alreadyDispatched =
-      previousDispatches.length > 0
-        ? previousDispatches[0].totalDispatched
-        : 0;
+        const alreadyDispatched =
+          previousDispatches.length > 0
+            ? previousDispatches[0].totalDispatched
+            : 0;
 
-    const availableQuantity =
-      batchExists.goodQuantity - alreadyDispatched;
+        const availableQuantity =
+          Number(batchExists.goodQuantity || 0) - alreadyDispatched;
 
-    if (quantity > availableQuantity) {
-      return res.status(400).json({
-        success: false,
-        message: `Insufficient finished quantity. Available for dispatch: ${availableQuantity}`,
-      });
-    }
+        if (quantity > availableQuantity) {
+          const err = new Error(
+            `Insufficient finished quantity. Available for dispatch: ${availableQuantity} KG`
+          );
+          err.statusCode = 400;
+          throw err;
+        }
+      }
 
-    // Create dispatch
-    const dispatch = await Dispatch.create({
-      dispatchNumber,
-      customer,
-      batch,
-      product,
-      quantity,
-      dispatchDate,
-      transportDetails,
-      status,
+      // Create dispatch
+      const [dispatch] = await Dispatch.create(
+        [
+          {
+            dispatchNumber,
+            customer,
+            batch,
+            product,
+            quantity,
+            dispatchDate,
+            transportDetails,
+            status: targetStatus,
+          },
+        ],
+        { session }
+      );
+
+      createdId = dispatch._id;
+      notifyPayload = {
+        dispatchNumber: dispatch.dispatchNumber,
+        batchNumber: batchExists.batchNumber,
+        customerName: customerExists.name,
+      };
     });
 
-    const populatedDispatch =
-      await Dispatch.findById(dispatch._id)
-        .populate('customer')
-        .populate('batch')
-        .populate('product');
+    const populatedDispatch = await Dispatch.findById(createdId)
+      .populate('customer')
+      .populate('batch')
+      .populate('product');
 
-    notifyRoles(['STORE_MANAGER'], {
-      type: 'DISPATCH_ALERT',
-      title: `Dispatch created: ${dispatch.dispatchNumber}`,
-      message: `${quantity} unit(s) from batch ${batchExists.batchNumber} for ${customerExists.name}.`,
-      link: '/dispatch',
-    });
+    if (notifyPayload) {
+      notifyRoles(['STORE_MANAGER'], {
+        type: 'DISPATCH_ALERT',
+        title: `Dispatch created: ${notifyPayload.dispatchNumber}`,
+        message: `${quantity} KG from batch ${notifyPayload.batchNumber} for ${notifyPayload.customerName}.`,
+        link: '/dispatch',
+      });
+    }
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Dispatch created successfully',
       dispatch: populatedDispatch,
     });
   } catch (error) {
-    res.status(400).json({
+    return res.status(error.statusCode || 400).json({
       success: false,
-      message: 'Failed to create dispatch',
+      message: error.statusCode ? error.message : 'Failed to create dispatch',
       error: error.message,
     });
+  } finally {
+    await session.endSession();
   }
 };
 
@@ -151,7 +230,7 @@ const getDispatches = async (req, res) => {
 
     const dispatches = await Dispatch.find(filter)
       .populate('customer', 'name contactPerson phone email')
-      .populate('batch', 'batchNumber heatNumber goodQuantity')
+      .populate('batch', 'batchNumber heatNumber goodQuantity status')
       .populate('product', 'name productCode')
       .sort({ dispatchDate: -1 });
 
@@ -199,187 +278,174 @@ const getDispatch = async (req, res) => {
 };
 
 
-// Update Dispatch
+// Update Dispatch (serialized per batch via transaction + batch lock)
 const updateDispatch = async (req, res) => {
+  const {
+    customer,
+    batch,
+    product,
+    quantity,
+    dispatchDate,
+    transportDetails,
+    status,
+  } = req.body;
+
+  const session = await mongoose.startSession();
+  let updatedId = null;
+
   try {
-    // Find existing dispatch
-    const existingDispatch = await Dispatch.findById(req.params.id);
+    await session.withTransaction(async () => {
+      const existingDispatch = await Dispatch.findById(req.params.id).session(session);
 
-    if (!existingDispatch) {
-      return res.status(404).json({
-        success: false,
-        message: 'Dispatch not found',
-      });
-    }
+      if (!existingDispatch) {
+        const err = new Error('Dispatch not found');
+        err.statusCode = 404;
+        throw err;
+      }
 
-    const {
-      customer,
-      batch,
-      product,
-      quantity,
-      dispatchDate,
-      transportDetails,
-      status,
-    } = req.body;
+      const newCustomer = customer || existingDispatch.customer;
+      const newBatch = batch || existingDispatch.batch;
+      const newProduct = product || existingDispatch.product;
+      const newQuantity =
+        quantity !== undefined ? quantity : existingDispatch.quantity;
+      const newStatus =
+        status !== undefined
+          ? String(status).toUpperCase()
+          : existingDispatch.status;
 
-    // Use existing values if they are not being changed
-    const newCustomer = customer || existingDispatch.customer;
-    const newBatch = batch || existingDispatch.batch;
-    const newProduct = product || existingDispatch.product;
-    const newQuantity =
-      quantity !== undefined ? quantity : existingDispatch.quantity;
+      // Validate quantity
+      if (
+        typeof newQuantity !== 'number' ||
+        !Number.isFinite(newQuantity) ||
+        newQuantity <= 0
+      ) {
+        const err = new Error('Dispatch quantity must be a positive number (KG)');
+        err.statusCode = 400;
+        throw err;
+      }
 
-    // Validate quantity
-    if (
-      typeof newQuantity !== 'number' ||
-      !Number.isFinite(newQuantity) ||
-      newQuantity <= 0
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Dispatch quantity must be a positive number',
-      });
-    }
+      // Check customer
+      const customerExists = await Customer.findById(newCustomer).session(session);
+      if (!customerExists) {
+        const err = new Error('Customer not found');
+        err.statusCode = 404;
+        throw err;
+      }
 
-    // Check customer
-    const customerExists = await Customer.findById(newCustomer);
+      // Check product
+      const productExists = await Product.findById(newProduct).session(session);
+      if (!productExists) {
+        const err = new Error('Product not found');
+        err.statusCode = 404;
+        throw err;
+      }
 
-    if (!customerExists) {
-      return res.status(404).json({
-        success: false,
-        message: 'Customer not found',
-      });
-    }
+      // Atomically lock target batch document
+      const batchExists = await ProductionBatch.findByIdAndUpdate(
+        newBatch,
+        { $inc: { concurrencyLock: 1 } },
+        { new: true, session }
+      );
 
-    // Check product
-    const productExists = await Product.findById(newProduct);
+      if (!batchExists) {
+        const err = new Error('Production batch not found');
+        err.statusCode = 404;
+        throw err;
+      }
 
-    if (!productExists) {
-      return res.status(404).json({
-        success: false,
-        message: 'Product not found',
-      });
-    }
+      // Ensure batch belongs to selected product
+      if (batchExists.product.toString() !== newProduct.toString()) {
+        const err = new Error('Selected product does not belong to this batch');
+        err.statusCode = 400;
+        throw err;
+      }
 
-    // Check batch
-    const batchExists = await ProductionBatch.findById(newBatch);
+      // Allow cancelling even if batch status/quality changed later;
+      // enforce eligibility & quantity ceiling for all active statuses.
+      if (ACTIVE_DISPATCH_STATUSES.includes(newStatus)) {
+        await validateBatchDispatchEligibility(batchExists, session);
 
-    if (!batchExists) {
-      return res.status(404).json({
-        success: false,
-        message: 'Production batch not found',
-      });
-    }
-
-    // Ensure batch belongs to selected product
-    if (batchExists.product.toString() !== newProduct.toString()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Selected product does not belong to this batch',
-      });
-    }
-
-    /*
-      Calculate already dispatched quantity excluding
-      the dispatch currently being updated.
-
-      Example:
-
-      Good quantity = 150
-
-      Existing:
-      Dispatch A = 50
-      Dispatch B = 40  <-- current dispatch
-
-      Total other dispatches = 50
-
-      If new quantity = 80:
-      50 + 80 = 130 <= 150  ✅
-
-      If new quantity = 110:
-      50 + 110 = 160 > 150 ❌
-    */
-    const previousDispatches = await Dispatch.aggregate([
-      {
-        $match: {
-          batch: batchExists._id,
-          _id: { $ne: existingDispatch._id },
-          status: {
-            $in: ['READY', 'DISPATCHED', 'DELIVERED'],
+        const previousDispatches = await Dispatch.aggregate([
+          {
+            $match: {
+              batch: batchExists._id,
+              _id: { $ne: existingDispatch._id },
+              status: {
+                $in: ACTIVE_DISPATCH_STATUSES,
+              },
+            },
           },
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalDispatched: {
-            $sum: '$quantity',
+          {
+            $group: {
+              _id: null,
+              totalDispatched: {
+                $sum: '$quantity',
+              },
+            },
           },
-        },
-      },
-    ]);
+        ]).session(session);
 
-    const alreadyDispatched =
-      previousDispatches.length > 0
-        ? previousDispatches[0].totalDispatched
-        : 0;
+        const alreadyDispatched =
+          previousDispatches.length > 0
+            ? previousDispatches[0].totalDispatched
+            : 0;
 
-    const availableQuantity =
-      batchExists.goodQuantity - alreadyDispatched;
+        const availableQuantity =
+          Number(batchExists.goodQuantity || 0) - alreadyDispatched;
 
-    // Check new quantity against available finished quantity
-    if (newQuantity > availableQuantity) {
-      return res.status(400).json({
-        success: false,
-        message: `Insufficient finished quantity. Available for this dispatch: ${availableQuantity}`,
-      });
-    }
+        if (newQuantity > availableQuantity) {
+          const err = new Error(
+            `Insufficient finished quantity. Available for this dispatch: ${availableQuantity} KG`
+          );
+          err.statusCode = 400;
+          throw err;
+        }
+      }
 
-    // Update only allowed fields
-    existingDispatch.customer = newCustomer;
-    existingDispatch.batch = newBatch;
-    existingDispatch.product = newProduct;
-    existingDispatch.quantity = newQuantity;
+      // Update only allowed fields
+      existingDispatch.customer = newCustomer;
+      existingDispatch.batch = newBatch;
+      existingDispatch.product = newProduct;
+      existingDispatch.quantity = newQuantity;
+      existingDispatch.status = newStatus;
 
-    if (dispatchDate !== undefined) {
-      existingDispatch.dispatchDate = dispatchDate;
-    }
+      if (dispatchDate !== undefined) {
+        existingDispatch.dispatchDate = dispatchDate;
+      }
 
-    if (transportDetails !== undefined) {
-      existingDispatch.transportDetails = transportDetails;
-    }
+      if (transportDetails !== undefined) {
+        existingDispatch.transportDetails = transportDetails;
+      }
 
-    if (status !== undefined) {
-      existingDispatch.status = status.toUpperCase();
-    }
+      await existingDispatch.save({ session });
+      updatedId = existingDispatch._id;
+    });
 
-    await existingDispatch.save();
+    const updatedDispatch = await Dispatch.findById(updatedId)
+      .populate('customer')
+      .populate('batch')
+      .populate('product');
 
-    const updatedDispatch =
-      await Dispatch.findById(existingDispatch._id)
-        .populate('customer')
-        .populate('batch')
-        .populate('product');
-
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: 'Dispatch updated successfully',
       dispatch: updatedDispatch,
     });
   } catch (error) {
-    res.status(400).json({
+    return res.status(error.statusCode || 400).json({
       success: false,
-      message: 'Failed to update dispatch',
+      message: error.statusCode ? error.message : 'Failed to update dispatch',
       error: error.message,
     });
+  } finally {
+    await session.endSession();
   }
 };
 
 
- // Delete Dispatch
+// Delete Dispatch
 const deleteDispatch = async (req, res) => {
   try {
-    // Find dispatch first
     const dispatch = await Dispatch.findById(req.params.id);
 
     if (!dispatch) {
@@ -388,10 +454,6 @@ const deleteDispatch = async (req, res) => {
         message: 'Dispatch not found',
       });
     }
-
-    // ========================================================
-    // PREVENT DELETE FOR ACTIVE / COMPLETED DISPATCH
-    // ========================================================
 
     if (
       dispatch.status === 'READY' ||
@@ -404,10 +466,6 @@ const deleteDispatch = async (req, res) => {
           'Cannot delete a ready, dispatched, or delivered dispatch. Cancel the dispatch instead.',
       });
     }
-
-    // ========================================================
-    // DELETE DISPATCH
-    // ========================================================
 
     await Dispatch.findByIdAndDelete(dispatch._id);
 

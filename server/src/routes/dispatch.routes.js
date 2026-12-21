@@ -16,12 +16,12 @@ router.use(authenticate);
 
 router
   .route('/')
-  .get(getDispatches)
+  .get(authorizeRoles('ADMIN', 'PRODUCTION_MANAGER', 'STORE_MANAGER', 'QUALITY_MANAGER'), getDispatches)
   .post(authorizeRoles('ADMIN', 'PRODUCTION_MANAGER', 'STORE_MANAGER'), createDispatch);
 
 router
   .route('/:id')
-  .get(getDispatchById)
+  .get(authorizeRoles('ADMIN', 'PRODUCTION_MANAGER', 'STORE_MANAGER', 'QUALITY_MANAGER'), getDispatchById)
   .put(authorizeRoles('ADMIN', 'PRODUCTION_MANAGER', 'STORE_MANAGER'), updateDispatch)
   .delete(authorizeRoles('ADMIN'), deleteDispatch);
 

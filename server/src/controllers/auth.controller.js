@@ -15,11 +15,11 @@ const register = async (req, res, next) => {
             });
         }
 
-        // Validate password length
-        if (password.length < 6) {
+        // Validate password length (matches change-password & admin user creation)
+        if (password.length < 8) {
             return res.status(400).json({
                 success: false,
-                message: "Password must be at least 6 characters long"
+                message: "Password must be at least 8 characters long"
             });
         }
 
@@ -41,30 +41,25 @@ const register = async (req, res, next) => {
         /*
          * IMPORTANT SECURITY RULE:
          *
-         * Never accept role from req.body.
-         *
-         * Public registration can ONLY create an OPERATOR.
-         *
-         * ADMIN and other management roles must be created
-         * through the protected User Management API.
+         * 1. Never accept role from req.body (always OPERATOR).
+         * 2. Require ADMIN approval (isActive: false) before a publicly
+         *    registered user can sign in and view company business data.
          */
         const user = await User.create({
             name: name.trim(),
             email: normalizedEmail,
             password,
             phone,
-            role: "OPERATOR"
+            role: "OPERATOR",
+            isActive: false
         });
-
-        // Generate JWT
-        const token = user.generateAuthToken();
 
         return res.status(201).json({
             success: true,
-            message: "User registered successfully",
+            message: "Account created successfully. An administrator must activate your account before you can sign in.",
+            pendingApproval: true,
             data: {
-                user: user.toJSON(),
-                token
+                user: user.toJSON()
             }
         });
 
@@ -312,6 +307,45 @@ const changePassword = async (req, res, next) => {
 
 
 // ==========================================
+// UPDATE NOTIFICATION PREFERENCES (PER USER)
+// ==========================================
+const updateNotificationPreferences = async (req, res, next) => {
+    try {
+        const { lowStock, production, quality, dispatch } = req.body;
+        const user = await User.findById(req.user._id);
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found"
+            });
+        }
+
+        const current = user.notificationPrefs || {};
+        user.notificationPrefs = {
+            lowStock: typeof lowStock === "boolean" ? lowStock : (current.lowStock ?? true),
+            production: typeof production === "boolean" ? production : (current.production ?? true),
+            quality: typeof quality === "boolean" ? quality : (current.quality ?? true),
+            dispatch: typeof dispatch === "boolean" ? dispatch : (current.dispatch ?? false),
+        };
+
+        await user.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Notification preferences saved",
+            data: {
+                user: user.toJSON(),
+                notificationPrefs: user.notificationPrefs
+            }
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+// ==========================================
 // ADMIN DASHBOARD
 // ==========================================
 const getAdminDashboard = async (req, res, next) => {
@@ -339,5 +373,6 @@ module.exports = {
     getProfile,
     updateProfile,
     changePassword,
+    updateNotificationPreferences,
     getAdminDashboard
 };

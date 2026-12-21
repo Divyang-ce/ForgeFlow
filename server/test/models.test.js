@@ -21,7 +21,7 @@ const {
 } = require('../src/models');
 
 async function runModelTests() {
-  console.log('🧪 Starting ForgeTrack 12-Model Validation & Traceability Suite...\n');
+  console.log('🧪 Starting ForgeFlow 12-Model Validation & Traceability Suite...\n');
   let passed = 0;
   let failed = 0;
 
@@ -59,7 +59,7 @@ async function runModelTests() {
   await asyncTest('User model validates roles and hashes password', async () => {
     const user = new User({
       name: 'Raj Patel',
-      email: 'raj@forgetrack.com',
+      email: 'raj@ForgeFlow.com',
       password: 'mypassword123',
       role: 'PRODUCTION_MANAGER',
       phone: '9876543210',
@@ -185,6 +185,34 @@ async function runModelTests() {
 
     assert.strictEqual(batch.yieldPercentage, 92);
     assert.strictEqual(batch.rejectionPercentage, 8);
+  });
+
+  await asyncTest('ProductionBatch pre-save rejects output > input with proper error (not next is not a function)', async () => {
+    const batch = new ProductionBatch({
+      batchNumber: 'BATCH-OVERFLOW',
+      product: new mongoose.Types.ObjectId(),
+      rawMaterial: new mongoose.Types.ObjectId(),
+      heatNumber: 'HN-2026-002',
+      machine: new mongoose.Types.ObjectId(),
+      operator: new mongoose.Types.ObjectId(),
+      inputQuantity: 100,
+      goodQuantity: 80,
+      rejectedQuantity: 30,
+      status: 'COMPLETED',
+    });
+
+    let caughtError = null;
+    try {
+      await batch.save({ validateBeforeSave: false });
+    } catch (err) {
+      caughtError = err;
+    }
+
+    assert.ok(caughtError, 'Expected pre-save hook to throw an error');
+    assert.ok(
+      caughtError.message.includes('cannot exceed input quantity'),
+      `Expected clear validation message, got: ${caughtError.message}`
+    );
   });
 
   // --- 9. QualityInspection Model ---
