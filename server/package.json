@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "seed": "node src/scripts/seed.js",
     "test": "node test/auth.test.js && node test/models.test.js && node test/api.test.js && node test/blueprint.test.js"
   },
   "keywords": [
