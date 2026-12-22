@@ -818,10 +818,7 @@ function Users() {
               <span>
                 Showing {filteredUsers.length} of {users.length} users
               </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                Deactivate instead of deleting to keep a user&apos;s history
-              </span>
+              
             </div>
           </section>
         </>

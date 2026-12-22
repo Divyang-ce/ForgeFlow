@@ -442,7 +442,7 @@ function Dashboard() {
 
               <thead>
                 <tr>
-                  <th>Batch & Heat #</th>
+                  <th>Batch & Heat </th>
                   <th>Product</th>
                   <th>Machine</th>
                   <th>Good Qty</th>

@@ -44,7 +44,7 @@ function KpiCard({ title, value, change, description, icon: Icon, positive = tru
             {title}
           </p>
 
-          <h3 className="mt-2 text-2xl font-bold tracking-tight text-[var(--ff-text)]">
+          <h3 className="mt-1.5 text-3xl font-bold leading-none tracking-tight text-[var(--ff-text)]">
             {value}
           </h3>
         </div>

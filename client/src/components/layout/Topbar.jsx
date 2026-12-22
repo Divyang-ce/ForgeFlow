@@ -400,7 +400,7 @@ function Topbar() {
             role="combobox"
             aria-expanded={searchOpen && Boolean(trimmedSearch)}
             aria-label="Search ForgeFlow"
-            placeholder="Search batches, heat #, products, pages..."
+            placeholder="Search batches, heat, products, pages..."
             value={search}
             onFocus={() => setSearchOpen(true)}
             onKeyDown={handleSearchKeyDown}

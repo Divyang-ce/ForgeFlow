@@ -388,7 +388,7 @@ function Settings() {
     : inputClass;
 
   return (
-    <div className="ff-page">
+    <div className="ff-page space-y-6">
       <PageHeader
         title="Settings"
         description="Manage your company, profile, notifications, and security preferences."
@@ -396,7 +396,7 @@ function Settings() {
       />
 
       {/* Settings tabs */}
-      <div className="mb-6 flex gap-2 overflow-x-auto border-b border-[var(--ff-border)] pb-2">
+      <div className="flex gap-2 overflow-x-auto border-b border-[var(--ff-border)] pb-2">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;

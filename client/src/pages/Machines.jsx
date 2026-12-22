@@ -719,10 +719,7 @@ function Machines() {
                 {countByStatus('INACTIVE') > 0 &&
                   ` · ${countByStatus('INACTIVE')} inactive`}
               </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                Live sync with Machine Master database
-              </span>
+              
             </div>
           </section>
         </>

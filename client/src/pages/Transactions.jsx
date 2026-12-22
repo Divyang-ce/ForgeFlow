@@ -36,7 +36,7 @@ const emptyForm = {
   transactionType: 'ISSUE', // 'RECEIVE' | 'ISSUE' | 'RETURN' | 'ADJUSTMENT'
   adjustmentType: 'DECREASE', // 'INCREASE' | 'DECREASE'
   quantity: '',
-  referenceType: 'PRODUCTION', // 'PURCHASE_ORDER' | 'INVOICE' | 'PRODUCTION' | 'SCRAP' | 'PHYSICAL_AUDIT' | 'SUPPLIER_INWARD'
+  referenceType: 'SUPPLIER_INWARD', // Matches backend enum
   referenceId: '',
   date: new Date().toISOString().slice(0, 10),
   remarks: '',
@@ -219,14 +219,22 @@ function Transactions() {
     setFormError('');
 
     try {
+      const rawRef = form.referenceId.trim().toUpperCase();
+      const isObjectId = /^[a-f0-9]{24}$/i.test(rawRef);
+      const baseRemarks = form.remarks.trim();
+      const combinedRemarks =
+        rawRef && !isObjectId
+          ? [baseRemarks, `Ref: ${rawRef}`].filter(Boolean).join(' | ')
+          : baseRemarks;
+
       const payload = {
         material: form.materialId,
         transactionType: form.transactionType,
         quantity,
         referenceType: form.referenceType,
-        referenceId: form.referenceId.trim().toUpperCase() || 'MANUAL-ENTRY',
+        ...(isObjectId ? { referenceId: rawRef } : {}),
         date: form.date,
-        remarks: form.remarks.trim(),
+        remarks: combinedRemarks,
       };
 
       if (form.transactionType === 'ADJUSTMENT') {
@@ -732,12 +740,13 @@ function Transactions() {
                     onChange={updateForm}
                     className="ff-input w-full"
                   >
-                    <option value="PRODUCTION">PRODUCTION (Batch Forging)</option>
-                    <option value="PURCHASE_ORDER">PURCHASE_ORDER (PO)</option>
                     <option value="SUPPLIER_INWARD">SUPPLIER_INWARD (GRN)</option>
-                    <option value="INVOICE">INVOICE</option>
-                    <option value="PHYSICAL_AUDIT">PHYSICAL_AUDIT</option>
-                    <option value="SCRAP">SCRAP</option>
+                    <option value="PURCHASE">PURCHASE (PO)</option>
+                    <option value="PRODUCTION_BATCH">PRODUCTION_BATCH (Batch)</option>
+                    <option value="PRODUCTION">PRODUCTION</option>
+                    <option value="RETURN">RETURN</option>
+                    <option value="MANUAL">MANUAL</option>
+                    <option value="OTHER">OTHER (Audit / Scrap)</option>
                   </select>
                 </FormField>
               )}
@@ -758,11 +767,11 @@ function Transactions() {
                 />
               </FormField>
 
-              <FormField label="Reference # (PO / Batch / GRN)">
+              <FormField label="Reference (Optional)">
                 <input
                   type="text"
                   name="referenceId"
-                  placeholder="e.g. BATCH-2026-001 or GRN-8821"
+                  placeholder="Optional (e.g. GRN-8821 or PO-101)"
                   value={form.referenceId}
                   onChange={updateForm}
                   className="ff-input w-full font-mono uppercase"
