@@ -27,23 +27,30 @@ const { notFoundHandler, errorHandler } = require('./middleware/error.middleware
 
 const app = express();
 
+// Trust the first reverse proxy (Render, Railway, Nginx, Cloudflare) so
+// express-rate-limit identifies real client IPs from X-Forwarded-For.
+app.set('trust proxy', 1);
+
 // Security headers
 app.use(helmet());
 
 // CORS allowlist: set CLIENT_URL in .env (comma-separated for several origins)
 const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
   .split(',')
-  .map((o) => o.trim())
+  .map((o) => o.trim().replace(/\/$/, ''))
   .filter(Boolean);
 
 app.use(
   cors({
     origin: (origin, callback) => {
+      const normalizedOrigin = origin ? origin.replace(/\/$/, '') : origin;
       // Allow tools without an Origin header (Postman, curl, server-to-server)
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!normalizedOrigin || allowedOrigins.includes(normalizedOrigin)) {
         return callback(null, true);
       }
-      return callback(new Error(`CORS: origin ${origin} is not allowed`));
+      const corsError = new Error(`CORS: origin ${origin} is not allowed`);
+      corsError.statusCode = 403;
+      return callback(corsError);
     },
     credentials: true,
   })
@@ -63,11 +70,13 @@ const authLimiter = rateLimit({
 });
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
+app.use('/api/auth/forgot-password', authLimiter);
+app.use('/api/auth/reset-password', authLimiter);
 app.use('/api/auth/change-password', authLimiter);
 
 // Global Middleware
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // Health Check
 app.get('/api/health', (req, res) => {

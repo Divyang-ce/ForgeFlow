@@ -274,6 +274,13 @@ function Login() {
                 >
                   Password
                 </label>
+
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-semibold text-[#F5763C] transition hover:text-[#E8662D] hover:underline"
+                >
+                  Forgot password?
+                </Link>
               </div>
 
               <div className="relative">
@@ -354,7 +361,7 @@ function Login() {
             Create Account (Sign Up)
           </Link>
 
-          {/* Security note */}
+          {/* Security note
           <div className="mt-8 flex items-start gap-3 rounded-lg border border-[#E9EDEF] bg-white p-4">
             <ShieldCheck
               size={20}
@@ -371,7 +378,7 @@ function Login() {
                 sessions.
               </p>
             </div>
-          </div>
+          </div> */}
 
           <p className="mt-8 text-center text-xs text-[#AAB8BF]">
             ForgeFlow Manufacturing ERP

@@ -30,15 +30,24 @@ api.interceptors.response.use(
       const requestUrl = error.config?.url || '';
       const isAuthRequest =
         requestUrl.includes('/auth/login') ||
-        requestUrl.includes('/auth/register');
+        requestUrl.includes('/auth/register') ||
+        requestUrl.includes('/auth/forgot-password') ||
+        requestUrl.includes('/auth/reset-password');
 
       if (!isAuthRequest) {
         localStorage.removeItem('forgeflow_token');
         localStorage.removeItem('forgeflow_user');
 
         // Redirect only if the user is currently outside the public auth pages.
-        const publicPaths = ['/login', '/register', '/signup'];
-        if (!publicPaths.includes(window.location.pathname)) {
+        const path = window.location.pathname;
+        const isPublicPath =
+          path === '/login' ||
+          path === '/register' ||
+          path === '/signup' ||
+          path === '/forgot-password' ||
+          path.startsWith('/reset-password/');
+
+        if (!isPublicPath) {
           window.location.href = '/login';
         }
       }

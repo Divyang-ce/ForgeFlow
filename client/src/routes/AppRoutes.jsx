@@ -8,6 +8,8 @@ import MainLayout from '../layouts/MainLayout';
 // Route-level code splitting keeps the initial JS bundle small and fast.
 const Login = lazy(() => import('../pages/Login'));
 const Register = lazy(() => import('../pages/Register'));
+const ForgotPassword = lazy(() => import('../pages/ForgotPassword'));
+const ResetPassword = lazy(() => import('../pages/ResetPassword'));
 const Dashboard = lazy(() => import('../pages/Dashboard'));
 const Production = lazy(() => import('../pages/Production'));
 const Quality = lazy(() => import('../pages/Quality'));
@@ -87,6 +89,8 @@ function AppRoutes() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/signup" element={<Navigate to="/register" replace />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password/:token" element={<ResetPassword />} />
         </Route>
 
         {/* Protected ERP routes */}

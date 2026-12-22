@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const User = require("../models/user.model");
 
 // ==========================================
@@ -346,6 +347,132 @@ const updateNotificationPreferences = async (req, res, next) => {
 
 
 // ==========================================
+// FORGOT PASSWORD (REQUEST RESET LINK)
+// ==========================================
+const forgotPassword = async (req, res, next) => {
+    try {
+        const { email } = req.body;
+
+        if (typeof email !== "string" || !email.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Email address is required"
+            });
+        }
+
+        const normalizedEmail = email.toLowerCase().trim();
+        const user = await User.findOne({ email: normalizedEmail });
+
+        const genericMessage =
+            "If an account with that email exists, a password reset link has been generated. It expires in 15 minutes.";
+
+        // Always return generic 200 to prevent account enumeration.
+        if (!user) {
+            return res.status(200).json({
+                success: true,
+                message: genericMessage
+            });
+        }
+
+        if (!user.isActive) {
+            return res.status(200).json({
+                success: true,
+                message: genericMessage
+            });
+        }
+
+        const rawToken = crypto.randomBytes(32).toString("hex");
+        const hashedToken = crypto
+            .createHash("sha256")
+            .update(rawToken)
+            .digest("hex");
+
+        user.resetPasswordToken = hashedToken;
+        user.resetPasswordExpires = new Date(Date.now() + 15 * 60 * 1000);
+        await user.save({ validateBeforeSave: false });
+
+        const clientOrigin = (process.env.CLIENT_URL || "http://localhost:5173")
+            .split(",")[0]
+            .trim()
+            .replace(/\/$/, "");
+        const resetPath = `/reset-password/${rawToken}`;
+        const resetUrl = `${clientOrigin}${resetPath}`;
+
+        const responsePayload = {
+            success: true,
+            message: genericMessage
+        };
+
+        // In non-production, expose the link for local testing because no SMTP mailer is configured.
+        if (process.env.NODE_ENV !== "production") {
+            console.log(`[Auth] Password reset link for ${user.email}: ${resetUrl}`);
+            responsePayload.devResetPath = resetPath;
+            responsePayload.devNote =
+                "Development mode: email delivery is not configured yet, so the reset link is provided below.";
+        }
+
+        return res.status(200).json(responsePayload);
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+// ==========================================
+// RESET PASSWORD (CONSUME RESET TOKEN)
+// ==========================================
+const resetPassword = async (req, res, next) => {
+    try {
+        const { token } = req.params;
+        const { password } = req.body;
+
+        if (!token || typeof token !== "string") {
+            return res.status(400).json({
+                success: false,
+                message: "Reset token is required"
+            });
+        }
+
+        if (typeof password !== "string" || password.length < 8) {
+            return res.status(400).json({
+                success: false,
+                message: "New password must be at least 8 characters long"
+            });
+        }
+
+        const hashedToken = crypto
+            .createHash("sha256")
+            .update(token)
+            .digest("hex");
+
+        const user = await User.findOne({
+            resetPasswordToken: hashedToken,
+            resetPasswordExpires: { $gt: new Date() }
+        }).select("+password +resetPasswordToken +resetPasswordExpires");
+
+        if (!user) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid or expired password reset link. Please request a new one."
+            });
+        }
+
+        user.password = password; // hashed by the model's pre-save hook
+        user.resetPasswordToken = undefined;
+        user.resetPasswordExpires = undefined;
+        await user.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Password reset successfully. You can now sign in with your new password."
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+// ==========================================
 // ADMIN DASHBOARD
 // ==========================================
 const getAdminDashboard = async (req, res, next) => {
@@ -370,6 +497,8 @@ const getAdminDashboard = async (req, res, next) => {
 module.exports = {
     register,
     login,
+    forgotPassword,
+    resetPassword,
     getProfile,
     updateProfile,
     changePassword,

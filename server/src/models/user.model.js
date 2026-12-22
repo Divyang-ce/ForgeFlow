@@ -63,6 +63,18 @@ const userSchema = new mongoose.Schema(
       quality: { type: Boolean, default: true },
       dispatch: { type: Boolean, default: false },
     },
+
+    resetPasswordToken: {
+      type: String,
+      select: false,
+      default: undefined,
+    },
+
+    resetPasswordExpires: {
+      type: Date,
+      select: false,
+      default: undefined,
+    },
   },
   {
     timestamps: true,
@@ -103,11 +115,13 @@ userSchema.methods.generateAuthToken = function () {
 };
 
 
-// Hide password from JSON response
+// Hide sensitive fields from JSON response
 userSchema.methods.toJSON = function () {
   const userObject = this.toObject();
 
   delete userObject.password;
+  delete userObject.resetPasswordToken;
+  delete userObject.resetPasswordExpires;
 
   return userObject;
 };

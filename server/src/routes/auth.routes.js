@@ -3,6 +3,8 @@ const express = require("express");
 const {
     register,
     login,
+    forgotPassword,
+    resetPassword,
     getProfile,
     updateProfile,
     changePassword,
@@ -31,6 +33,12 @@ router.post("/register", register);
 
 // Login
 router.post("/login", login);
+
+// Forgot password (generates 15-min reset token)
+router.post("/forgot-password", forgotPassword);
+
+// Reset password using token
+router.post("/reset-password/:token", resetPassword);
 
 
 // ==========================================

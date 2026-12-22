@@ -108,16 +108,20 @@ async function runTests() {
     assert.strictEqual(decoded.role, 'ADMIN', 'Decoded role should match');
   });
 
-  test('User.toJSON strips password from serialized object', () => {
+  test('User.toJSON strips password and reset token fields from serialized object', () => {
     const userDoc = new User({
       name: 'Jane Doe',
       email: 'jane@example.com',
       password: 'secretPassword',
       role: 'USER',
+      resetPasswordToken: 'hashed_reset_token',
+      resetPasswordExpires: new Date(),
     });
 
     const json = userDoc.toJSON();
     assert.strictEqual(json.password, undefined, 'Password should be excluded from JSON output');
+    assert.strictEqual(json.resetPasswordToken, undefined, 'Reset token should be excluded from JSON output');
+    assert.strictEqual(json.resetPasswordExpires, undefined, 'Reset expiry should be excluded from JSON output');
     assert.strictEqual(json.name, 'Jane Doe');
     assert.strictEqual(json.role, 'USER');
   });
@@ -457,6 +461,57 @@ async function runTests() {
       assert.strictEqual(res.status, 400);
       assert.strictEqual(res.body.success, false);
       assert.ok(res.body.message);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  await asyncTest('Forgot password endpoint POST /api/auth/forgot-password validates missing email (400)', async () => {
+    const server = http.createServer(app);
+    await new Promise((resolve) => server.listen(0, resolve));
+    const port = server.address().port;
+
+    try {
+      const res = await makeRequest(
+        server,
+        {
+          hostname: 'localhost',
+          port,
+          path: '/api/auth/forgot-password',
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+        },
+        {}
+      );
+
+      assert.strictEqual(res.status, 400);
+      assert.strictEqual(res.body.success, false);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  await asyncTest('Reset password endpoint POST /api/auth/reset-password/:token enforces 8-char password (400)', async () => {
+    const server = http.createServer(app);
+    await new Promise((resolve) => server.listen(0, resolve));
+    const port = server.address().port;
+
+    try {
+      const res = await makeRequest(
+        server,
+        {
+          hostname: 'localhost',
+          port,
+          path: '/api/auth/reset-password/sometoken',
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+        },
+        { password: '123' }
+      );
+
+      assert.strictEqual(res.status, 400);
+      assert.strictEqual(res.body.success, false);
+      assert.ok(res.body.message.includes('8 characters'));
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }
